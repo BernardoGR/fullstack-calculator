@@ -109,6 +109,78 @@ func TestDiv(t *testing.T) {
 	})
 }
 
+func TestPow(t *testing.T) {
+	t.Parallel()
+	runBinary(t, (*Calculator).Pow, []binaryCase{
+		{name: "square", a: "3", b: "2", want: "9"},
+		{name: "decimal base is exact", a: "1.1", b: "2", want: "1.21"},
+		{name: "negative base odd exponent", a: "-2", b: "3", want: "-8"},
+		{name: "negative base even exponent", a: "-2", b: "4", want: "16"},
+		{name: "negative exponent", a: "2", b: "-3", want: "0.125"},
+		{name: "negative base negative exponent", a: "-2", b: "-3", want: "-0.125"},
+		{name: "exponent written with decimals", a: "2", b: "3.000", want: "8"},
+		{name: "exponent in scientific notation", a: "1", b: "1e3", want: "1"},
+		{name: "zero exponent", a: "7.5", b: "0", want: "1"},
+		{name: "zero to the zero", a: "0", b: "0", want: "1"},
+		{name: "zero to a positive power", a: "0", b: "5", want: "0"},
+		{name: "largest exponent", a: "2", b: "1000", want: "1.071508607186267320948425049060002E+301"},
+		{name: "smallest exponent", a: "2", b: "-1000", want: "9.332636185032188789900895447238172E-302"},
+		{name: "large result is rounded", a: "3", b: "1000", want: "1.322070819480806636890455259752144E+477"},
+		{name: "zero to a negative power", a: "0", b: "-1", wantErr: ErrDivisionByZero},
+		{name: "fractional exponent", a: "4", b: "0.5", wantErr: ErrNonIntegerExponent},
+		{name: "fractional negative base", a: "-8", b: "1.5", wantErr: ErrNonIntegerExponent},
+		{name: "exponent above range", a: "1", b: "1001", wantErr: ErrExponentOutOfRange},
+		{name: "exponent below range", a: "1", b: "-1001", wantErr: ErrExponentOutOfRange},
+		{name: "huge exponent", a: "1", b: "1e100", wantErr: ErrExponentOutOfRange},
+		{name: "overflow", a: "1e100", b: "1000", wantErr: ErrOutOfRange},
+		{name: "underflow", a: "1e-100", b: "1000", wantErr: ErrOutOfRange},
+	})
+}
+
+func TestPercent(t *testing.T) {
+	t.Parallel()
+	runBinary(t, (*Calculator).Percent, []binaryCase{
+		{name: "b percent of a", a: "200", b: "10", want: "20"},
+		{name: "decimal percentage", a: "80", b: "12.5", want: "10"},
+		{name: "fractional result", a: "19.99", b: "7", want: "1.3993"},
+		{name: "over one hundred percent", a: "50", b: "150", want: "75"},
+		{name: "negative", a: "-40", b: "25", want: "-10"},
+		{name: "zero percent", a: "123", b: "0", want: "0"},
+		{name: "product is rounded once", a: "99999999999999999", b: "999999999999999999", want: "999999999999999989000000000000000"},
+		{name: "overflow", a: "1e6000", b: "1e6000", wantErr: ErrOutOfRange},
+		{name: "underflow", a: "1e-6000", b: "1e-6000", wantErr: ErrOutOfRange},
+	})
+}
+
+func TestSqrt(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		in      string
+		want    string
+		wantErr error
+	}{
+		{name: "perfect square", in: "16", want: "4"},
+		{name: "decimal perfect square", in: "0.25", want: "0.5"},
+		{name: "zero", in: "0", want: "0"},
+		{name: "irrational is rounded", in: "2", want: "1.414213562373095048801688724209698"},
+		{name: "large", in: "1e6000", want: "1E+3000"},
+		{name: "negative", in: "-4", wantErr: ErrNegativeSqrt},
+		{name: "tiny negative", in: "-1e-100", wantErr: ErrNegativeSqrt},
+	}
+
+	c := New()
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got, err := c.Sqrt(mustParse(t, tt.in))
+			assertResult(t, got, err, tt.want, tt.wantErr)
+		})
+	}
+}
+
 func TestOperandsMustBeFinite(t *testing.T) {
 	t.Parallel()
 
@@ -118,10 +190,12 @@ func TestOperandsMustBeFinite(t *testing.T) {
 	nan := &apd.Decimal{Form: apd.NaN}
 
 	ops := map[string]binaryOp{
-		"Add": (*Calculator).Add,
-		"Sub": (*Calculator).Sub,
-		"Mul": (*Calculator).Mul,
-		"Div": (*Calculator).Div,
+		"Add":     (*Calculator).Add,
+		"Sub":     (*Calculator).Sub,
+		"Mul":     (*Calculator).Mul,
+		"Div":     (*Calculator).Div,
+		"Pow":     (*Calculator).Pow,
+		"Percent": (*Calculator).Percent,
 	}
 	operands := map[string][2]*apd.Decimal{
 		"nil left":       {nil, one},
@@ -140,6 +214,15 @@ func TestOperandsMustBeFinite(t *testing.T) {
 				assertResult(t, got, err, "", ErrInvalidNumber)
 			})
 		}
+	}
+
+	for name, arg := range map[string]*apd.Decimal{"nil": nil, "infinite": inf, "nan": nan} {
+		t.Run("Sqrt/"+name, func(t *testing.T) {
+			t.Parallel()
+
+			got, err := c.Sqrt(arg)
+			assertResult(t, got, err, "", ErrInvalidNumber)
+		})
 	}
 }
 

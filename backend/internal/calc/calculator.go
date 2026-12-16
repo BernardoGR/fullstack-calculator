@@ -1,6 +1,7 @@
 package calc
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/cockroachdb/apd/v3"
@@ -65,6 +66,78 @@ func (c *Calculator) Div(a, b *apd.Decimal) (*apd.Decimal, error) {
 	return c.compute(func(res *apd.Decimal) (apd.Condition, error) {
 		return c.ctx.Quo(res, a, b)
 	}, a, b)
+}
+
+// maxPowExponent bounds |n| in Pow, keeping results meaningful and the
+// work per request small.
+const maxPowExponent = 1000
+
+var (
+	hundred        = apd.New(100, 0)
+	maxPowExpValue = apd.New(maxPowExponent, 0)
+)
+
+// Pow returns a raised to the power n. The exponent must be a whole number
+// (2.0 counts as one) between -1000 and 1000. 0^0 is 1, and 0 raised to a
+// negative power is ErrDivisionByZero.
+func (c *Calculator) Pow(a, n *apd.Decimal) (*apd.Decimal, error) {
+	if err := checkOperands(a, n); err != nil {
+		return nil, err
+	}
+	if err := checkExponent(n); err != nil {
+		return nil, err
+	}
+	if a.IsZero() {
+		// apd follows the decimal spec, where 0^0 is undefined and 0^-n is
+		// Infinity without a flag; a calculator needs defined answers.
+		switch n.Sign() {
+		case 0:
+			return apd.New(1, 0), nil
+		case -1:
+			return nil, ErrDivisionByZero
+		}
+	}
+	return c.compute(func(res *apd.Decimal) (apd.Condition, error) {
+		return c.ctx.Pow(res, a, n)
+	}, a, n)
+}
+
+// checkExponent enforces Pow's rules for the exponent n.
+func checkExponent(n *apd.Decimal) error {
+	var reduced apd.Decimal
+	reduced.Reduce(n)
+	if reduced.Exponent < 0 {
+		return ErrNonIntegerExponent
+	}
+	var abs apd.Decimal
+	abs.Abs(&reduced)
+	if abs.Cmp(maxPowExpValue) > 0 {
+		return fmt.Errorf("%w: |%s| > %d", ErrExponentOutOfRange, Format(n), maxPowExponent)
+	}
+	return nil
+}
+
+// Percent returns b percent of a, that is a × b ÷ 100: Percent(200, 10) is
+// 20. The product is rounded once; dividing by 100 only shifts the exponent.
+func (c *Calculator) Percent(a, b *apd.Decimal) (*apd.Decimal, error) {
+	return c.compute(func(res *apd.Decimal) (apd.Condition, error) {
+		mulCond, mulErr := c.ctx.Mul(res, a, b)
+		quoCond, quoErr := c.ctx.Quo(res, res, hundred)
+		return mulCond | quoCond, errors.Join(mulErr, quoErr)
+	}, a, b)
+}
+
+// Sqrt returns the square root of a, or ErrNegativeSqrt if a is negative.
+func (c *Calculator) Sqrt(a *apd.Decimal) (*apd.Decimal, error) {
+	if err := checkOperands(a); err != nil {
+		return nil, err
+	}
+	if a.Sign() < 0 {
+		return nil, ErrNegativeSqrt
+	}
+	return c.compute(func(res *apd.Decimal) (apd.Condition, error) {
+		return c.ctx.Sqrt(res, a)
+	}, a)
 }
 
 // checkOperands reports ErrInvalidNumber unless every operand is a finite,

@@ -12,4 +12,11 @@ var (
 	ErrOutOfRange = errors.New("number out of range")
 	// ErrDivisionByZero means a divisor was zero.
 	ErrDivisionByZero = errors.New("division by zero")
+	// ErrNegativeSqrt means a square root of a negative number was requested.
+	ErrNegativeSqrt = errors.New("square root of a negative number")
+	// ErrNonIntegerExponent means a power's exponent has a fractional part.
+	ErrNonIntegerExponent = errors.New("exponent must be a whole number")
+	// ErrExponentOutOfRange means a power's exponent is outside
+	// [-1000, 1000].
+	ErrExponentOutOfRange = errors.New("exponent out of range")
 )
