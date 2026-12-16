@@ -19,4 +19,8 @@ var (
 	// ErrExponentOutOfRange means a power's exponent is outside
 	// [-1000, 1000].
 	ErrExponentOutOfRange = errors.New("exponent out of range")
+	// ErrUnknownOp means an operation name is not one of the Op constants.
+	ErrUnknownOp = errors.New("unknown operation")
+	// ErrArity means an operation got the wrong number of operands.
+	ErrArity = errors.New("wrong number of operands")
 )

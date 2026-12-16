@@ -17,4 +17,17 @@
 // longer than 100 characters, not a number, or not finite. [Format] renders a
 // result without trailing zeros, switching to scientific notation only for
 // very large or very small magnitudes.
+//
+// # Operations
+//
+// Each operation is a [Calculator] method and also has an [Op] name, so
+// callers that receive the operation as data can use [Calculator.Eval]:
+//
+//	add      a + b
+//	sub      a - b
+//	mul      a × b
+//	div      a ÷ b; a zero divisor is ErrDivisionByZero
+//	pow      a ^ b; b must be a whole number in [-1000, 1000]; 0^0 = 1
+//	percent  b percent of a, i.e. a × b ÷ 100: percent(200, 10) = 20
+//	sqrt     √a; a negative a is ErrNegativeSqrt
 package calc
