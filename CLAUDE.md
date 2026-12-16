@@ -4,7 +4,7 @@ Context for AI-assisted sessions on this repo. Read this first.
 
 ## What this is
 
-A take-home assignment for a Senior Software Engineer role at a fintech: a small full-stack calculator with a Go REST API and a React + TypeScript frontend. The full brief is in `docs/ASSIGNMENT.md`.
+A take-home assignment for a Senior Software Engineer role at a fintech: a small full-stack calculator with a Go REST API and a React + TypeScript frontend. The full brief is in `docs/ASSIGNMENT.md`; the chunk-by-chunk plan and its status are in `docs/PLAN.md`.
 
 Priorities: correctness and clarity over features. Total budget is about 2–4 hours, so keep scope tight and don't add features that weren't asked for.
 
@@ -42,7 +42,7 @@ docs/       assignment and supporting docs
   - `internal/httpapi`: thin handlers that decode, validate, call `calc` and encode
 - Errors: `calc` returns sentinel errors (`ErrDivisionByZero`, ...). Handlers map them to 4xx with `errors.Is`. Unexpected errors become 500 without leaking internals.
 - One consistent JSON error envelope for every error response. Its exact shape is decided in the backend chunk and documented in the README.
-- Decimal arithmetic, not `float64`, so results like `0.1 + 0.2` are exact. The library is chosen in the backend chunk. Guard NaN and Inf at the boundaries.
+- Decimal arithmetic, not `float64`, so results like `0.1 + 0.2` are exact. Library: `cockroachdb/apd/v3`, at 34 digits with round-half-even. The arithmetic rules are in the `calc` package docs and the README. Guard NaN and Inf at the boundaries.
 - Operations: binary (add, subtract, multiply, divide, power, percentage) and unary (sqrt). Percentage semantics must be documented explicitly in the README.
 - Tests: table-driven, `go test -race ./...`, with coverage via `make coverage-backend`.
 

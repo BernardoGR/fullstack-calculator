@@ -88,3 +88,37 @@ The assignment asks to share the prompts used. This log records, chunk by chunk,
 - `1542c11` chore: scaffold Vite React TS frontend with Vitest
 - `645f147` build: add Makefile for setup, dev, test and lint tasks
 - `66017b4` docs: add CLAUDE.md, assignment, README skeleton and PROMPTS.md
+
+## 2. Backend core: `internal/calc`
+
+**Goal:** the pure arithmetic package: exact decimal maths, every operation, sentinel errors, and tests close to 100% coverage. No HTTP code.
+
+**Key prompts (verbatim):**
+
+Before this chunk began, I asked for the work to be broken into chunks in a project plan ([docs/PLAN.md](docs/PLAN.md)), which is where "chunk 2" comes from:
+
+> what do you suggest we should work on next?
+
+> how about making a overall plan document of how we are breaking the project tasks?
+
+> create the docs/PLAN.md file, commit and push
+
+Then the chunk itself:
+
+> Plan: make the plan for chunk 2
+
+> the rules are good, go ahead with the plan.
+
+**Outcome:**
+- Accepted: the AI's recommendations of `cockroachdb/apd/v3` over `shopspring/decimal` (square root and powers built in, explicit rounding settings, condition flags), 34 digits with round-half-even, percent as "b% of a", whole-number exponents capped at ±1000, and the plan's package design (`Calculator` methods, `Op` + `Eval`, `Parse`/`Format`, fuzz test, runnable examples).
+- Changed: while building, the AI moved operand validation into one `checkOperands` helper so that `Div`, `Pow` and `Sqrt` validate operands before their own domain checks. A probe of apd found that `0^-n` returns Infinity without raising a flag and `0^0` returns NaN, so `Pow` handles zero bases explicitly.
+- Caught by tests: four expected values in the AI's first test tables were wrong (rounding of 2^±1000 and two formatting cases), and one test case did not apply to the unary `Sqrt`. The library's answers were right; the tables were fixed.
+- Rejected: nothing.
+
+**Commits:**
+- `720af98` docs: add project plan with chunk breakdown (the project plan, made before this chunk)
+- `130e149` feat(calc): add decimal parsing and formatting
+- `e8deba8` feat(calc): add basic arithmetic operations
+- `4af0e59` feat(calc): add power, percent and square root
+- `8a1db7c` feat(calc): add Op dispatcher
+- docs: note calc decisions in README and PLAN, add PROMPTS entry (this commit)

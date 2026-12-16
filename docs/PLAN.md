@@ -5,8 +5,8 @@ Each chunk: plan, then build, then the diff is reviewed before each commit, then
 ## 1. Repository scaffold (done)
 - Toolchain pinned with asdf, Makefile, Go module, Vite + Vitest, CLAUDE.md, README and PROMPTS skeletons
 
-## 2. Backend core: `internal/calc`
-- Decide: decimal library (proposed `cockroachdb/apd`), precision and rounding, percentage meaning, limits on powers
+## 2. Backend core: `internal/calc` (done)
+- Decided: `cockroachdb/apd/v3`; 34 digits with round-half-even; percent means "b% of a"; whole-number exponents in [-1000, 1000]
 - Add, subtract, multiply, divide, power, percent and square root, using sentinel errors for divide by zero, negative square root, an exponent that is out of range, and overflow
 - Done when: table-driven tests pass and coverage is close to 100%
 
