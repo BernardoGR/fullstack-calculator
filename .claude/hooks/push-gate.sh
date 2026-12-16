@@ -10,7 +10,7 @@
 # Pushes the user runs from their own terminal (or with `!` in the prompt) do
 # not go through this hook: that is the deliberate escape hatch.
 #
-# Adapted from the revision-previa gate in the author's school-sales-ai repo.
+# Adapted from a review gate the author built for another project.
 set -uo pipefail
 
 input="$(cat)"

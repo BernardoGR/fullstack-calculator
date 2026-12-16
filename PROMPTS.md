@@ -145,7 +145,7 @@ The review prompt is kept word for word in `.claude/agents/code-reviewer.md`, un
 
 **How it works:**
 - **Reviewer:** the `code-reviewer` subagent reviews everything not on `origin/main`. If nothing is blocking, it marks the reviewed git tree with `.claude/hooks/review-marker.sh`.
-- **Gate:** `.claude/hooks/push-gate.sh`, a PreToolUse hook, blocks Claude's `git push` unless `HEAD^{tree}` was marked. The design is adapted from my `school-sales-ai` project.
+- **Gate:** `.claude/hooks/push-gate.sh`, a PreToolUse hook, blocks Claude's `git push` unless `HEAD^{tree}` was marked. The design is adapted from a gate I built for another project.
 - **Limits:** it's a best-effort check that reads the command text, not a hard guarantee; unusual command shapes can slip past it. Pushes from my own terminal are the escape hatch. The tests are in `.claude/hooks/push-gate-test.sh`.
 
 **Outcome:**
