@@ -4,7 +4,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/BernardoGR/sezzle-tech-assessment/backend/internal/calc"
+	"github.com/BernardoGR/fullstack-calculator/backend/internal/calc"
 )
 
 func Example() {

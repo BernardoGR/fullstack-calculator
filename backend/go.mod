@@ -1,4 +1,4 @@
-module github.com/BernardoGR/sezzle-tech-assessment/backend
+module github.com/BernardoGR/fullstack-calculator/backend
 
 go 1.27.5
 
