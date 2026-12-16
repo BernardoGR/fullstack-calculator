@@ -2,6 +2,7 @@ package calc
 
 import (
 	"errors"
+	"math"
 	"strings"
 	"testing"
 
@@ -147,9 +148,21 @@ func TestPercent(t *testing.T) {
 		{name: "negative", a: "-40", b: "25", want: "-10"},
 		{name: "zero percent", a: "123", b: "0", want: "0"},
 		{name: "product is rounded once", a: "99999999999999999", b: "999999999999999999", want: "999999999999999989000000000000000"},
+		{name: "product beyond range, result within it", a: "5e6144", b: "10", want: "5E+6143"},
+		{name: "largest operands, result within range", a: "9e6144", b: "50", want: "4.5E+6144"},
 		{name: "overflow", a: "1e6000", b: "1e6000", wantErr: ErrOutOfRange},
 		{name: "underflow", a: "1e-6000", b: "1e-6000", wantErr: ErrOutOfRange},
 	})
+}
+
+func TestPercentExponentCannotWrap(t *testing.T) {
+	t.Parallel()
+
+	// Shifting b's exponent by -2 must not wrap around int32 for a
+	// hand-built operand (Parse never produces one).
+	tiny := apd.New(1, math.MinInt32)
+	got, err := New().Percent(apd.New(1, 0), tiny)
+	assertResult(t, got, err, "", ErrOutOfRange)
 }
 
 func TestSqrt(t *testing.T) {

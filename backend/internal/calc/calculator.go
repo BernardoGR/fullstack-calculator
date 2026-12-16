@@ -1,8 +1,8 @@
 package calc
 
 import (
-	"errors"
 	"fmt"
+	"math"
 
 	"github.com/cockroachdb/apd/v3"
 )
@@ -72,10 +72,7 @@ func (c *Calculator) Div(a, b *apd.Decimal) (*apd.Decimal, error) {
 // work per request small.
 const maxPowExponent = 1000
 
-var (
-	hundred        = apd.New(100, 0)
-	maxPowExpValue = apd.New(maxPowExponent, 0)
-)
+var maxPowExpValue = apd.New(maxPowExponent, 0)
 
 // Pow returns a raised to the power n. The exponent must be a whole number
 // (2.0 counts as one) between -1000 and 1000. 0^0 is 1, and 0 raised to a
@@ -118,13 +115,24 @@ func checkExponent(n *apd.Decimal) error {
 }
 
 // Percent returns b percent of a, that is a × b ÷ 100: Percent(200, 10) is
-// 20. The product is rounded once; dividing by 100 only shifts the exponent.
+// 20.
 func (c *Calculator) Percent(a, b *apd.Decimal) (*apd.Decimal, error) {
+	if err := checkOperands(a, b); err != nil {
+		return nil, err
+	}
+	// Dividing by 100 is exact as an exponent shift, so apply it to b and
+	// multiply once: the result is rounded once, and only the final value
+	// (not an intermediate a × b) has to fit the exponent range.
+	if b.Exponent < math.MinInt32+2 {
+		// Only reachable with a hand-built decimal; Parse bounds exponents.
+		return nil, fmt.Errorf("%w: operand exponent too small", ErrOutOfRange)
+	}
+	var hundredth apd.Decimal
+	hundredth.Set(b)
+	hundredth.Exponent -= 2
 	return c.compute(func(res *apd.Decimal) (apd.Condition, error) {
-		mulCond, mulErr := c.ctx.Mul(res, a, b)
-		quoCond, quoErr := c.ctx.Quo(res, res, hundred)
-		return mulCond | quoCond, errors.Join(mulErr, quoErr)
-	}, a, b)
+		return c.ctx.Mul(res, a, &hundredth)
+	}, a, &hundredth)
 }
 
 // Sqrt returns the square root of a, or ErrNegativeSqrt if a is negative.

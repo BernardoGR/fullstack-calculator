@@ -59,7 +59,9 @@ func Format(d *apd.Decimal) string {
 		return "0"
 	}
 	if adj := adjustedExponent(&r); adj < -6 || adj >= precision {
-		return r.Text('G')
+		// 'E', not 'G': 'G' only goes scientific for a positive exponent,
+		// so a long integer input (exponent 0) would print in full.
+		return r.Text('E')
 	}
 	return r.Text('f')
 }

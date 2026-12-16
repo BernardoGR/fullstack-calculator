@@ -111,6 +111,8 @@ func TestFormat(t *testing.T) {
 		{name: "33 integer digits stay plain", in: apd.New(1, 33), want: "1" + strings.Repeat("0", 33)},
 		{name: "34 integer digits go scientific", in: apd.New(1, 34), want: "1E+34"},
 		{name: "scientific keeps significant digits", in: apd.New(-123, 40), want: "-1.23E+42"},
+		{name: "long integer goes scientific", in: mustParse(t, "1234567890123456789012345678901234567"), want: "1.234567890123456789012345678901234567E+36"},
+		{name: "long integer with trailing zeros", in: mustParse(t, "12345678901234567890123456789012345000"), want: "1.2345678901234567890123456789012345E+37"},
 	}
 
 	for _, tt := range tests {
