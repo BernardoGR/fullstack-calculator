@@ -122,3 +122,41 @@ Then the chunk itself:
 - `4af0e59` feat(calc): add power, percent and square root
 - `8a1db7c` feat(calc): add Op dispatcher
 - docs: note calc decisions in README and PLAN, add PROMPTS entry (this commit)
+
+## 3. Review process: pre-push review gate
+
+**Goal:** an AI code review before changes leave the machine. A reviewer subagent finds problems and the main session fixes them. Then run that loop over the chunk 2 commits.
+
+**Key prompts (verbatim):**
+
+> let's improve our review process: add a hook that triggers a sub-agent that review your changes before you commit, then, the sub-agent returns any findings and you work on any issues or improvements.
+>
+> You can use this prompt structure for the review: "…"
+
+The review prompt is kept word for word in `.claude/agents/code-reviewer.md`, under "Review instructions".
+
+> leave commits 1-5 as they are, make 6-9 into 2 commits: the fix and code-reviewer gate and docs. Document these commit adjustments.
+
+> note, see how i built it in ../[another project's path], see if that helps or not
+
+> yes, rebuild it as a push gate. Update the documentation for it (in the existing commits if possible)
+
+> you are overengineering, the thing does what it should. let's leave it there.
+
+**How it works:**
+- **Reviewer:** the `code-reviewer` subagent reviews everything not on `origin/main`. If nothing is blocking, it marks the reviewed git tree with `.claude/hooks/review-marker.sh`.
+- **Gate:** `.claude/hooks/push-gate.sh`, a PreToolUse hook, blocks Claude's `git push` unless `HEAD^{tree}` was marked. The design is adapted from my `school-sales-ai` project.
+- **Limits:** it's a best-effort check that reads the command text, not a hard guarantee; unusual command shapes can slip past it. Pushes from my own terminal are the escape hatch. The tests are in `.claude/hooks/push-gate-test.sh`.
+
+**Outcome:**
+- **Review of the chunk 2 commits:** two findings, both fixed in `77c28ce`. `Percent` gave "out of range" when the intermediate `a × b` overflowed even though the result fit. `Format` printed numbers longer than 34 digits in full instead of in scientific notation.
+- **Changed: commit size.** Planned commits 6–9 became two, and CLAUDE.md now asks for complete, self-contained commits.
+- **Changed: gate design.**
+  - **First version:** a pre-commit gate, which its own review showed was easy to bypass (`git add && git commit`). The AI had also claimed a fix that was never applied; the review caught it.
+  - **Second version:** rebuilt as a push gate.
+  - **Stopped there:** its review still lists ways around it (dry-run chaining, other refspecs, `git -P`). I chose to stop at "good enough" rather than switch to a native git `pre-push` hook.
+- **Rejected:** the AI's proposal of a native git `pre-push` hook, as overengineering for this project.
+
+**Commits:**
+- `77c28ce` fix(calc): address code review findings for Percent and Format
+- chore: add code-review subagent and pre-push review gate (this commit)

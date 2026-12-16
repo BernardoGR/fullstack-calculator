@@ -11,9 +11,15 @@ Priorities: correctness and clarity over features. Total budget is about 2–4 h
 ## Working rules
 
 - Plan first for any non-trivial chunk; execute only after the plan is approved.
-- Small, focused commits with Conventional Commit messages (`feat:`, `fix:`, `test:`, `docs:`, `chore:`, `build:`, `refactor:`).
-- Before every commit, show the diff and wait for approval. Never commit or push without it.
-- Don't push to the remote unless asked.
+- Commits are complete and self-contained: one logical change with its tests and the docs it affects, using Conventional Commit messages (`feat:`, `fix:`, `test:`, `docs:`, `chore:`, `build:`, `refactor:`). Don't split one change into many tiny commits; the reviewer needs the whole change to judge it.
+- Before every commit, show the user the diff and wait for approval. Never commit without it.
+- Don't push to the remote unless asked. Before every push, run the review loop:
+  1. Run the `code-reviewer` subagent (`.claude/agents/code-reviewer.md`). It reviews everything not on `origin/main`: unpushed commits plus uncommitted changes.
+  2. Fix its findings, or tell the user why one is rejected. If anything changed, run the reviewer again.
+  3. When it finds no blocker, it marks the reviewed tree (`.claude/hooks/review-marker.sh`). Commit exactly that content, with nothing extra and no untracked leftovers, so `HEAD^{tree}` matches the marker.
+  4. Push as its own command, never chained after a commit, merge, rebase or anything else that moves HEAD.
+- A hook enforces this: `.claude/hooks/push-gate.sh` blocks a `git push` of this repo unless `HEAD^{tree}` was marked by the reviewer. Pushes that touch only docs (`docs/`, or `*.md` outside `.claude/`) and dry runs are exempt. Never work around the gate; if it misfires, tell the user. The user can always push from their own terminal.
+- Fixes to commits that are already reviewed or pushed go in new commits on top. Don't rewrite those hashes.
 - After each chunk, draft an entry in `PROMPTS.md` (format is at the top of that file): goal, key prompts verbatim, what was accepted / changed / rejected, commit hash(es). The user edits it.
 - Keep the README in step with the code: setup, run commands, API examples and design decisions.
 
@@ -75,4 +81,5 @@ make test           # all unit tests
 make coverage       # coverage for both layers
 make lint           # gofmt, go vet, oxlint, tsc
 make build          # API binary and frontend bundle
+bash .claude/hooks/push-gate-test.sh   # tests for the pre-push review gate
 ```
