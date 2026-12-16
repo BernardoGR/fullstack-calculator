@@ -1,0 +1,33 @@
+# Project plan: how the calculator is broken into chunks
+
+Each chunk: plan, then build, then the diff is reviewed before each commit, then a PROMPTS.md entry. This file's status is updated as chunks finish.
+
+## 1. Repository scaffold (done)
+- Toolchain pinned with asdf, Makefile, Go module, Vite + Vitest, CLAUDE.md, README and PROMPTS skeletons
+
+## 2. Backend core: `internal/calc`
+- Decide: decimal library (proposed `cockroachdb/apd`), precision and rounding, percentage meaning, limits on powers
+- Add, subtract, multiply, divide, power, percent and square root, using sentinel errors for divide by zero, negative square root, an exponent that is out of range, and overflow
+- Done when: table-driven tests pass and coverage is close to 100%
+
+## 3. Backend HTTP: `internal/httpapi` + `cmd/api`
+- Decide: API format (one `/api/v1/calculate` endpoint or one per operation) and numbers as strings in JSON
+- Routing with Go 1.22+, request size limit, reject unknown fields, JSON error format, mapping errors to 4xx/500, `GET /healthz`, graceful shutdown
+- Done when: handler tests with `httptest` pass and the README has the API section with curl examples
+
+## 4. Frontend
+- API client module, calculator state handling (chaining, input validation), keypad and display components, works on mobile
+- Done when: tests through the UI pass with the API client mocked, and coverage passes
+
+## 5. Docker
+- Multi-stage Dockerfile for the API (distroless or scratch) and for nginx serving the frontend and proxying `/api`; docker-compose
+- Done when: `docker compose up` serves the working app on one origin
+
+## 6. Finishing
+- README: design decisions, request-flow diagram, coverage summary, assumptions
+- Decide then: whether to split design detail into `docs/ARCHITECTURE.md`
+- Last end-to-end manual check, PROMPTS.md tidied up, final push
+
+## Notes
+- Chunks 2 and 3 are the ones reviewers look at hardest; if time runs short, cut from 5 and 6 first
+- Optional stretch, only if time is left: GitHub Actions CI running `make lint test`
