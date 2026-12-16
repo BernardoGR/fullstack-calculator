@@ -24,3 +24,67 @@ The assignment asks to share the prompts used. This log records, chunk by chunk,
 ---
 
 <!-- Entries go below, newest last. -->
+
+## 1. Repository scaffold
+
+**Goal:** set up the monorepo (Go module, Vite React TS app, test tooling, pinned toolchain), record the working rules and architecture in CLAUDE.md, and add README and PROMPTS.md skeletons. No calculator logic and no Docker yet.
+
+**Key prompts (verbatim):**
+
+> I'm building a take-home assignment for a Senior Software Engineer role at a fintech.
+> Goal: a small, clean full-stack calculator that shows idiomatic Go, a well-tested
+> React/TS frontend, and clear design reasoning. Correctness and clarity over features;
+> budget is ~2–4 hours total.
+>
+> *(assignment text, saved as [docs/ASSIGNMENT.md](docs/ASSIGNMENT.md))*
+>
+> How we'll work:
+> - Small, focused commits with conventional messages. Stop and show me the diff
+>   before each commit; I approve it.
+> - After each chunk, draft an entry for PROMPTS.md (goal, my key prompts verbatim,
+>   what I accepted/changed/rejected, commit hash). I'll edit it.
+>
+> Architecture (my decisions):
+> - Monorepo: /backend (Go, stdlib net/http with 1.22+ routing), /frontend (Vite + React + TS).
+> - Backend is an API-only microservice: pure `calc` package (no HTTP), thin handlers,
+>   sentinel errors mapped to 4xx, consistent JSON error envelope. Decimal arithmetic
+>   (no float64 rounding issues); guard NaN/Inf. Binary ops + unary sqrt; percentage
+>   semantics documented.
+> - Frontend: calculator-style UI; chaining handled client-side by feeding the previous
+>   result as the left operand (no expression parser — documented as an assumption).
+>   API client isolated in its own module for mocking. Vitest + Testing Library.
+> - Docker: docker-compose with two services: the Go API, and nginx serving the built
+>   frontend and proxying /api to the API (same origin, no CORS). Each service has its
+>   own multi-stage Dockerfile. In dev, Vite proxies /api to the backend.
+>
+> First task (plan mode first, then execute):
+> 1. Scaffold the repo structure, .gitignore, Go module, Vite app.
+> 2. Create CLAUDE.md with the rules and architecture above, so future sessions
+>    start with this context.
+> 3. Save the assignment text to docs/ASSIGNMENT.md.
+> 4. README skeleton with the required sections (setup, run, API examples,
+>    design decisions) as placeholders.
+> 5. Empty PROMPTS.md with the entry format.
+> Don't implement any calculator logic or Docker setup yet.
+
+> Answers:
+> - use asdf and a makefile to pin a newer version of of node and install whatever additional package you need
+> - add Vitest and Testing Library now with empty test setup
+> - the decimal library will be decided in the backend chunk
+> - stub main.go is fine
+> - keep initial commits local for review
+
+> ok, go with those commits and push
+
+**Outcome:**
+- Accepted: the layout (`cmd/api`, `internal/calc`, `internal/httpapi`); the Vite dev proxy for `/api`; Vitest + Testing Library with jsdom and an empty setup; a Makefile covering setup, dev, test, coverage, lint and build; CLAUDE.md; the README skeleton.
+- Changed: the AI's plan pinned Vite 6 to work around Node 20.11. I asked for asdf and a Makefile instead, which pinned Node 24 LTS and let the scaffold use current Vite. The AI also moved Go from 1.23 to 1.27 because 1.23 is past end of life.
+- Rejected: naming a decimal library in CLAUDE.md now; it's deferred to the backend chunk.
+- Caught before push: a stray 8 MB `go build` binary (`backend/api`) had slipped into the Go scaffold commit. It was removed from the local history before the first push.
+
+**Commits:**
+- `4688a28` chore: pin toolchain with asdf and add gitignore
+- `547e38f` chore: scaffold Go module with API stub
+- `1542c11` chore: scaffold Vite React TS frontend with Vitest
+- `645f147` build: add Makefile for setup, dev, test and lint tasks
+- `66017b4` docs: add CLAUDE.md, assignment, README skeleton and PROMPTS.md

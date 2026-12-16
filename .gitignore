@@ -11,6 +11,7 @@
 
 # Go
 /backend/bin/
+/backend/api
 *.test
 *.out
 coverage.html
