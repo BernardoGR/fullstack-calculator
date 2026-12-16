@@ -10,4 +10,6 @@ var (
 	// ErrOutOfRange means an input or result is too large or too small in
 	// magnitude to be represented.
 	ErrOutOfRange = errors.New("number out of range")
+	// ErrDivisionByZero means a divisor was zero.
+	ErrDivisionByZero = errors.New("division by zero")
 )
