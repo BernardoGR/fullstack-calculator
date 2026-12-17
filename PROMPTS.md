@@ -281,6 +281,8 @@ The review prompt is kept word for word in `.claude/agents/code-reviewer.md`, un
 
 > add the Tailwind line, add the explicit 90% coverage threshold, add the prompts.md entry, then commit (with prompt entry as part of this commit, without the hash)
 
+> review, fix (if applies) then push
+
 **Outcome:**
 - **Accepted:** the plan as drafted.
   - Calculator state is a pure reducer: an action that needs a result puts a request into the state, and a hook sends it and feeds the answer back, matched by id.
@@ -297,8 +299,10 @@ The review prompt is kept word for word in `.claude/agents/code-reviewer.md`, un
   - The expression line (`200 +`) ellipsizes the left operand and always shows the operator, instead of shrinking like the value.
   - The 10-second timeout uses an `AbortController` with `setTimeout` instead of `AbortSignal.timeout`, so it does not depend on browser support and can be tested with fake timers.
 - **Found in the browser check against the real API:** on a 375×667 phone the layout overflowed by about 25px. The display's minimum height is now smaller on phones only. The same check confirmed `0.1 + 0.2 = 0.3`, a 34-digit `1 ÷ 3` wrapping onto two lines, the ÷0 message, and a network failure with the API stopped, followed by a working retry after restarting it.
+- **Review before push:** no code findings; the reviewer checked the client against the backend's handlers and `calc.Format` output. Four README sentences did not match the code, all fixed in a follow-up docs commit: ± right after an operator starts a negative number rather than flipping the shown value; the repeating `=` also applies to a new number typed after `=`; ⌫ does nothing right after an operator either; the spinner appears after 200 ms rather than fading in.
 - **Rejected:** nothing.
 
 **Commits:**
 - `1321f61` feat(frontend): add API client and calculator state
-- feat(frontend): add calculator UI with keyboard support (this commit)
+- `f191fac` feat(frontend): add calculator UI with keyboard support
+- docs: match the README to the calculator's key behaviour (this commit)

@@ -1,7 +1,7 @@
 @import 'tailwindcss';
 
 @theme {
-  /* Fades the busy spinner in after a short delay, so fast responses
+  /* Shows the busy spinner only after a short delay, so fast responses
      don't flicker. */
   --animate-appear: appear 0s 200ms both;
 
