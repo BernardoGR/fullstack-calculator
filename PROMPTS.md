@@ -2,10 +2,12 @@
 
 The assignment asks to share the prompts used. This log records, chunk by chunk, what I asked an AI assistant (Claude Code) to do, my key prompts verbatim, and what I kept, changed or rejected from its output.
 
+Entries are numbered in the order the work happened. That differs from the chunk numbers in [docs/PLAN.md](docs/PLAN.md), which the quoted prompts use ("Chunk 4: the frontend"), so each heading names its PLAN chunk.
+
 ## Entry format
 
 ```md
-## <n>. <chunk title>
+## <n>. <chunk title> (PLAN chunk <m>)
 
 **Goal:** what this chunk set out to do.
 
@@ -18,14 +20,15 @@ The assignment asks to share the prompts used. This log records, chunk by chunk,
 - Changed: ...
 - Rejected: ...
 
-**Commits:** `<hash>` <message>
+**Commits:**
+- `<hash>` <message>
 ```
 
 ---
 
 <!-- Entries go below, newest last. -->
 
-## 1. Repository scaffold
+## 1. Repository scaffold (PLAN chunk 1)
 
 **Goal:** set up the monorepo (Go module, Vite React TS app, test tooling, pinned toolchain), record the working rules and architecture in CLAUDE.md, and add README and PROMPTS.md skeletons. No calculator logic and no Docker yet.
 
@@ -89,7 +92,7 @@ The assignment asks to share the prompts used. This log records, chunk by chunk,
 - `645f147` build: add Makefile for setup, dev, test and lint tasks
 - `66017b4` docs: add CLAUDE.md, assignment, README skeleton and PROMPTS.md
 
-## 2. Backend core: `internal/calc`
+## 2. Backend core: `internal/calc` (PLAN chunk 2)
 
 **Goal:** the pure arithmetic package: exact decimal maths, every operation, sentinel errors, and tests close to 100% coverage. No HTTP code.
 
@@ -123,7 +126,7 @@ Then the chunk itself:
 - `8a1db7c` feat(calc): add Op dispatcher
 - `df917ca` docs: note calc decisions in README and PLAN, add PROMPTS entry
 
-## 3. Review process: pre-push review gate
+## 3. Review process: pre-push review gate (between PLAN chunks 2 and 3)
 
 **Goal:** an AI code review before changes leave the machine. A reviewer subagent finds problems and the main session fixes them. Then run that loop over the chunk 2 commits.
 
@@ -161,7 +164,7 @@ The review prompt is kept word for word in `.claude/agents/code-reviewer.md`, un
 - `77c28ce` fix(calc): address code review findings for Percent and Format
 - `1481bfd` chore: add code-review subagent and pre-push review gate
 
-## 4. Decimal arithmetic ADR
+## 4. Decimal arithmetic ADR (follow-up to PLAN chunk 2)
 
 **Goal:** record the core technical choice, decimal arithmetic with `cockroachdb/apd/v3`, as an architecture decision record, and settle where design rationale lives.
 
@@ -191,9 +194,10 @@ The review prompt is kept word for word in `.claude/agents/code-reviewer.md`, un
 - Confirmed by a probe: apd gives `0^0` as NaN with an invalid-operation flag and `0^-n` as Infinity with no flag, which is why `Pow` handles a zero base itself.
 - Rejected: nothing.
 
-**Commits:** `9eaa398` docs: add ADR for decimal arithmetic
+**Commits:**
+- `9eaa398` docs: add ADR for decimal arithmetic
 
-## 5. Backend HTTP API
+## 5. Backend HTTP API (PLAN chunk 3)
 
 **Goal:** expose `calc` over HTTP with the standard library: one calculate endpoint, an operations listing, a health check, a single JSON error envelope, request limits and graceful shutdown.
 
@@ -227,7 +231,7 @@ The review prompt is kept word for word in `.claude/agents/code-reviewer.md`, un
 - `b07a4b4` feat(api): add calculate, operations and health endpoints
 - `322d951` fix: address code review findings for the HTTP API
 
-## 6. Frontend
+## 6. Frontend (PLAN chunk 4)
 
 **Goal:** build the calculator UI in React and TypeScript: a phone-style keypad and display that chains operations like a pocket calculator, does no arithmetic in the browser, explains errors in plain words, and works with touch, mouse, keyboard and screen readers. Styling with Tailwind v4.
 
@@ -305,9 +309,9 @@ The review prompt is kept word for word in `.claude/agents/code-reviewer.md`, un
 **Commits:**
 - `1321f61` feat(frontend): add API client and calculator state
 - `f191fac` feat(frontend): add calculator UI with keyboard support
-- docs: match the README to the calculator's key behaviour (this commit)
+- `4e057ac` docs: match the README to the calculator's key behaviour
 
-## 5. Docker
+## 7. Docker (PLAN chunk 5)
 
 **Goal:** make `docker compose up` serve the working app on one origin, with the Go API on a minimal image and nginx serving the built frontend and proxying `/api`. The images had to be small, non-root and reproducible, with healthchecks and startup ordering, and the README had to cover them.
 
@@ -366,4 +370,80 @@ The review prompt is kept word for word in `.claude/agents/code-reviewer.md`, un
 **Commits:**
 - `57ce037` feat(api): add a healthcheck subcommand for container probes
 - `4906fee` build: add Dockerfiles and compose for a one-origin deployment
-- fix: address code review findings for the Docker setup (this commit)
+- `b4ae7a2` fix: address code review findings for the Docker setup
+
+## 8. Finishing (PLAN chunk 6)
+
+**Goal:** make the repo ready for a reviewer who has never seen it. That meant a complete README, a coverage deliverable the reviewer can see without running anything, docs that match the code, a check from a clean clone, and a review of the whole project rather than the last diff.
+
+**Key prompts (verbatim):**
+
+> Chunk 6: finishing. Goal: the repo is ready for a reviewer who has never seen it.
+>
+> - README: complete every TODO and remove the work-in-progress banner. Add a short
+>   overview with a screenshot, a simple request-flow diagram, a coverage summary
+>   for both layers, and the assumptions in one place. Add a "Time spent" section
+>   with placeholders; I'll fill in the numbers.
+> - README, API decisions: expand the "One endpoint, operation as data" bullet so it
+>   names the alternative and the trade-off, and list it in the assumptions too.
+>   Use this text, adjusting only to match the code:
+>
+>   - **One endpoint, operation as data.** The brief asks for "endpoints for calculator
+>     operations". I considered one route per operation (`POST /api/v1/add`, `/div`, ...)
+>     and chose a single `POST /api/v1/calculate` that takes the operation name instead:
+>     - Adding an operation is a change to `calc` alone; no new route, handler or client code.
+>     - `GET /api/v1/operations` reads the same tables, so the server and the keypad
+>       can't disagree about what exists.
+>     - Validation, error mapping and the client are one path instead of seven near-copies.
+>     Trade-off: per-operation routes are more self-describing in logs and docs. If
+>     they were needed, they'd be thin aliases over the same `Eval` call.
+>
+> - Coverage report: make sure the deliverable is clear (how to generate it, and a
+>   summary or committed report the reviewer can see without running anything).
+> - PROMPTS.md: replace every "(this commit)" with the real hash, make entries
+>   consistent, keep my prompts verbatim.
+> - Consistency pass: README, CLAUDE.md, PLAN.md and the ADRs match the code as it
+>   is now (statuses, commands, endpoints, versions). Point out anything that
+>   contradicts; don't rewrite history in older PROMPTS entries.
+> - Final check from a clean clone: setup, lint, tests and `docker compose up` all
+>   work by following only the README. No stray files, secrets, local paths or
+>   personal info in the repo.
+> - Run the code-reviewer over the whole project, not just the last diff, and
+>   bring me its findings before fixing anything.
+>
+> If something isn't asked for above (CI, new ADRs, refactors), ask me first.
+> Plan first, then self-contained commits and the last PROMPTS.md entry.
+
+> yes to all four, go ahead with the plan
+
+> go ahead with the recommendations above, all the implementation docs etc for 6. Finishing
+
+> yes, continue
+
+**Outcome:**
+- **Accepted:** the plan as drafted.
+  - The whole-project review ran first, and its findings came to me before any fix.
+  - The screenshot was taken with headless Chrome from a throwaway script outside the repo.
+  - The coverage deliverable is a README summary plus HTML reports from `make coverage`. No generated report is committed, because it would go stale.
+  - PROMPTS headings now name their PLAN chunk; the text of older entries is unchanged.
+- **Changed: my one-endpoint text.** "No new route, handler or client code" isn't quite true: the keypad (`frontend/src/calculator/keys.ts`) needs a key for a new operation. The README now says "no new route, handler or API-client code. The keypad only needs a key for it."
+- **Changed: the screenshot.** After `=` the display shows only `0.3`, which says little on its own, so the image shows the frames before and after `=` side by side. The first attempt to put them side by side, inside the app's own page, came out blank. The app's Content-Security-Policy blocked the inlined images, which confirms the CSP works.
+- **Review of the whole project:** no blockers and no correctness or security bugs in the code. Seven findings:
+  - **Fixed in code:** `"1e2147483648"` gave 400 `invalid_number` while `"1e9999"` gave 422 `out_of_range`, because apd can't parse an exponent beyond int32. The README describes `invalid_number` as "not a finite number", so this contradicted it. Well-formed numbers like that are now `out_of_range`.
+  - **Documented instead of changed:** Go's `encoding/json` matches field names regardless of case and keeps the last of duplicate keys, so `{"op":"add","op":"sub",...}` evaluates `sub`.
+  - **Fixed in docs and the Makefile:** `make help` hid seven sub-targets, though CLAUDE.md says it lists every target. The README's `go run ./cmd/api healthcheck` only worked from `backend/`. The rest (README TODOs, PLAN statuses, PROMPTS numbering and hashes) were already in the plan.
+  - **About the review run itself:** the reviewer broke its own "never in the repo" rule by briefly writing a throwaway test file into `internal/calc`; it deleted the file in the same command, and nothing tracked changed. Auto mode also blocked its `review-marker.sh tree` step. That didn't matter for this review, which isn't the pre-push one and isn't meant to mark the tree.
+- **Consistency pass:** CLAUDE.md still said the error envelope's shape was undecided, PLAN.md still said "distroless or scratch", and one PROMPTS heading repeated "5". The ADR matched the code. The README gained a request-flow diagram, the assumptions in one list, setup without asdf, and a note that the 1-second startup healthcheck polling needs Docker Engine 25 or later.
+- **Verified from a clean clone, following the README:**
+  - `make setup`, `lint`, `test`, `coverage` and `build` all passed, and the clone had no untracked files afterwards.
+  - `docker compose up --build`: both containers healthy. Every curl example in the README gave the same output through nginx. The SPA fallback and the JSON 404 worked, and the UI showed `0.1 + 0.2 = 0.3` in headless Chrome.
+  - Dev mode: `make dev-backend` and `make dev-frontend` worked, including a calculation through the Vite proxy and `api healthcheck` run from `backend/`.
+  - The only noise was an npm notice about the optional macOS `fsevents` package's install script.
+- **Not done:** tests for `cmd/api`'s `main` (the package is at 52.9%; the README says why), and CI. The git history records my personal email as the author; changing it would mean rewriting pushed history, so it stays.
+- **Rejected:** rejecting duplicate or case-mismatched JSON keys in code. It needs a token pass before decoding, for requests the UI never sends, so the behaviour is documented instead.
+
+**Commits:**
+- `94423fe` fix(calc): report exponents beyond int32 as out of range
+- `5d16a23` chore: bring CLAUDE.md, PLAN.md and the Makefile in line with the docs
+- `01165e5` docs: complete the README for reviewers
+- The commit that adds this entry isn't listed, since a commit can't contain its own hash.
