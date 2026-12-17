@@ -336,6 +336,8 @@ The review prompt is kept word for word in `.claude/agents/code-reviewer.md`, un
 
 > yes, commit it and show me the next diff
 
+> review, fix (if applies) then push
+
 **Outcome:**
 - **Accepted:** the plan as drafted.
   - The API image is distroless `static-debian13:nonroot`. The web image is `nginx-unprivileged` alpine-slim, which runs as uid 101 on 8080.
@@ -356,8 +358,12 @@ The review prompt is kept word for word in `.claude/agents/code-reviewer.md`, un
   - nginx followed the API to a new IP without a restart.
   - The dependency layers stayed cached after a code change.
   - In the browser: `0.1 + 0.2 = 0.3`, the ÷0 message, no CSP violations, "Can't reach the server" with the API stopped, and a retry with `=` after restarting it.
+- **Review before push:** no blockers. Two findings, both fixed in a follow-up commit:
+  - The README and an nginx comment said the body-size limit was left entirely to the API. nginx's default 1 MB cap still answers bodies over 1 MB with its own HTML 413. The cap stays as a backstop, and the wording now says so.
+  - `gzip_vary on` was missing, so gzipped assets marked `public, immutable` had no `Vary: Accept-Encoding` for shared caches.
 - **Rejected:** nothing.
 
 **Commits:**
 - `57ce037` feat(api): add a healthcheck subcommand for container probes
-- build: add Dockerfiles and compose for a one-origin deployment (this commit)
+- `4906fee` build: add Dockerfiles and compose for a one-origin deployment
+- fix: address code review findings for the Docker setup (this commit)
