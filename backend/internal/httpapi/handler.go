@@ -155,10 +155,13 @@ func decode(w http.ResponseWriter, r *http.Request, dst any) *apiError {
 	err := dec.Decode(dst)
 	if err == nil {
 		// Anything after the object, even a second object, is an error.
-		if err = dec.Decode(&struct{}{}); errors.Is(err, io.EOF) {
+		// Reading one token, not a value, keeps what follows from
+		// deciding the error code.
+		if _, err = dec.Token(); errors.Is(err, io.EOF) {
 			return nil
 		}
-		if err == nil {
+		var maxBytes *http.MaxBytesError
+		if !errors.As(err, &maxBytes) {
 			err = errors.New("trailing data")
 		}
 	}

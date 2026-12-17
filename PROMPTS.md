@@ -215,6 +215,12 @@ The review prompt is kept word for word in `.claude/agents/code-reviewer.md`, un
 **Outcome:**
 - Accepted: the plan as drafted. `calc.Operations()` lists the operations in a fixed order (the tables are maps, so iterating them would shuffle the keypad), with a test that the order list and the tables hold the same operations. A method-less pattern per path and a catch-all make 405 and 404 use the JSON envelope too; the mux would otherwise answer them in plain text.
 - Changed: three open questions from the plan were settled. Every `out_of_range` is a 422, even for an input like `1e9999`; there is no `Content-Type` check (415); no ADR, the README holds the API rationale.
+- Review before push, three findings, all fixed in a follow-up commit:
+  - **Blocker:** some `pow` inputs (`1e-101 ^ 1000`, `1e200 ^ -1000`) returned an opaque 500 instead of 422 `out_of_range`. apd returns an error, even with no traps, when an internal exponent overflows, and `calc` checked that error before the condition flags. The bug was in chunk 2's `calc` code; the HTTP layer made it reachable. The flags are now checked first.
+  - Trailing data after the object could be reported as `invalid_request` depending on what it was; it is now always `invalid_json`.
+  - A second Ctrl-C during the 10-second drain was ignored; it now kills the process.
 - Rejected: nothing.
 
-**Commits:** feat(api): add calculate, operations and health endpoints (this commit)
+**Commits:**
+- `b07a4b4` feat(api): add calculate, operations and health endpoints
+- fix: address code review findings for the HTTP API (this commit)

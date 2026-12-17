@@ -100,6 +100,8 @@ func TestCalculateErrors(t *testing.T) {
 		{"not json", `add 1 2`, 400, "invalid_json"},
 		{"two objects", `{"op":"add","operands":["1","2"]}{}`, 400, "invalid_json"},
 		{"trailing garbage", `{"op":"add","operands":["1","2"]} x`, 400, "invalid_json"},
+		{"trailing object with a field", `{"op":"add","operands":["1","2"]}{"op":"x"}`, 400, "invalid_json"},
+		{"trailing array", `{"op":"add","operands":["1","2"]}[1]`, 400, "invalid_json"},
 
 		// Valid JSON that is not a valid request.
 		{"array body", `[]`, 400, "invalid_request"},
@@ -136,9 +138,11 @@ func TestCalculateErrors(t *testing.T) {
 		{"exponent too large", `{"op":"pow","operands":["2","1001"]}`, 422, "exponent_out_of_range"},
 		{"result too large", `{"op":"mul","operands":["1e6000","1e6000"]}`, 422, "out_of_range"},
 		{"input too large", `{"op":"add","operands":["1e9999","1"]}`, 422, "out_of_range"},
+		{"power far out of range", `{"op":"pow","operands":["1e-101","1000"]}`, 422, "out_of_range"},
 
 		// Oversized body.
 		{"body too large", `{"op":"add","operands":["1","` + strings.Repeat(" ", 5000) + `"]}`, 413, "body_too_large"},
+		{"trailing data too large", `{"op":"add","operands":["1","2"]}` + strings.Repeat(" ", 5000), 413, "body_too_large"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

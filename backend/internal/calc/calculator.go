@@ -168,12 +168,14 @@ func (c *Calculator) compute(op func(res *apd.Decimal) (apd.Condition, error), o
 
 	res := new(apd.Decimal)
 	cond, err := op(res)
-	if err != nil {
-		// With no traps set, apd only errors on a misconfigured context.
-		return nil, fmt.Errorf("calc: %w", err)
+	// Flags first: apd also returns an error, even with no traps, when an
+	// intermediate exponent overflows (SystemOverflow, SystemUnderflow),
+	// which is an out-of-range result, not a bug.
+	if cerr := conditionError(cond); cerr != nil {
+		return nil, cerr
 	}
-	if err := conditionError(cond); err != nil {
-		return nil, err
+	if err != nil {
+		return nil, fmt.Errorf("calc: %w", err)
 	}
 	if res.Form != apd.Finite {
 		// Every path to a non-finite result should have raised a flag;

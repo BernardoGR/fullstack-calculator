@@ -27,6 +27,9 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	// After the first signal, restore default handling so a second one
+	// kills the process instead of waiting for the drain.
+	context.AfterFunc(ctx, stop)
 
 	addr := ":" + envOr("PORT", "8080")
 	ln, err := net.Listen("tcp", addr)

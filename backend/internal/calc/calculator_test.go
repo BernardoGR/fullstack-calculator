@@ -135,6 +135,11 @@ func TestPow(t *testing.T) {
 		{name: "huge exponent", a: "1", b: "1e100", wantErr: ErrExponentOutOfRange},
 		{name: "overflow", a: "1e100", b: "1000", wantErr: ErrOutOfRange},
 		{name: "underflow", a: "1e-100", b: "1000", wantErr: ErrOutOfRange},
+		// These overflow apd's internal exponent (SystemOverflow and
+		// SystemUnderflow), which also comes with an error from apd.
+		{name: "system underflow", a: "1e-101", b: "1000", wantErr: ErrOutOfRange},
+		{name: "system underflow, negative exponent", a: "1e200", b: "-1000", wantErr: ErrOutOfRange},
+		{name: "system overflow", a: "9e6144", b: "1000", wantErr: ErrOutOfRange},
 	})
 }
 
