@@ -6,7 +6,9 @@ A calculator with a Go REST API and a React + TypeScript frontend, built as a ta
 
 ## Overview
 
-TODO: what it does and a screenshot.
+A phone-style calculator: type a number, pick an operation, chain as many as you like. The browser never does arithmetic; every result comes from the Go API, which computes in exact decimals, so `0.1 + 0.2` is `0.3`. Operations: add, subtract, multiply, divide, power, percent and square root. It works with mouse, touch and keyboard.
+
+TODO: screenshot.
 
 ## Repository layout
 
@@ -45,6 +47,10 @@ The port comes from `PORT` (default `8080`). On Ctrl-C or `SIGTERM` the server s
 ```sh
 make dev-frontend  # http://localhost:5173, proxies /api to :8080
 ```
+
+Start the backend first; set `API_URL` to proxy somewhere other than `http://localhost:8080`.
+
+Keyboard: digits, `.` (or `,`), `+ - * / ^ %`, `Enter` or `=` for equals, `Backspace`, and `Escape` to clear. √ and ± are on the keypad only.
 
 ## Running with Docker
 
@@ -138,6 +144,8 @@ make test       # backend + frontend unit tests
 make coverage   # coverage reports for both layers
 ```
 
+The frontend coverage run fails if statements, branches, functions or lines drop below 90%.
+
 TODO: coverage summary.
 
 ## Design decisions and assumptions
@@ -167,12 +175,32 @@ Why decimals, why `apd` and what the alternatives were: [ADR 0001](docs/adr/0001
 - **Standard library only.** `net/http` with Go 1.22 method patterns. The mux answers unmatched paths and methods in plain text, so a catch-all and a method-less pattern per path return them in the JSON envelope instead.
 - **Versioned path.** `/api/v1` leaves room for a breaking change without breaking existing clients; `/healthz` is unversioned, as it is for infrastructure, not clients.
 
+### Frontend (`frontend/`)
+
+- **The server does all the arithmetic.** The client only edits the string being typed (digits, one decimal point, the sign) and sends operands as strings. Results are shown exactly as the API returns them, never rounded or reformatted.
+- **Chaining, not expressions.** There is no expression parser and no operator precedence: each operation is sent as soon as the next operator is pressed, and its result becomes the left operand, like a pocket calculator. `5 + 3 × 2 =` is `(5 + 3) × 2 = 16`.
+- **Key behaviour:**
+  - Pressing another operator right after one replaces it: `5 + × 2 =` is `10`.
+  - `=` with nothing typed reuses the shown value: `5 + =` is `10`. Pressing `=` again repeats the last operation: `2 + 3 = =` gives `5`, then `8`.
+  - After `=`, an operator continues from the result; a digit starts a new calculation.
+  - `√` applies to the value on the display, typed or computed: `9 + 16 √ =` is `13`.
+  - `±` flips the sign of the value on the display.
+  - `⌫` deletes the last typed character; it does nothing to a result. `AC` clears everything.
+  - Typed numbers stop at 34 digits, the server's precision.
+- **Percent key.** The API's `percent(a, b)` is "b% of a"; the key builds the calculator meaning on top of it. After `+` or `−` it is a percentage of the left operand: `200 + 10 %` turns `10` into `20` (`percent(200, 10)`), so `=` gives `220`. Otherwise it divides by 100: `200 × 10 %` turns `10` into `0.1` (`percent(1, 10)`), so `=` gives `20`; `50 %` alone is `0.5`.
+- **Keypad from the server.** The layout (symbols, labels, positions) is fixed in the client. `GET /api/v1/operations` decides which operation keys are enabled: an operation the server does not list, or lists with a different arity, has its key disabled, not removed, so the grid never shifts. Until the list arrives, or if it cannot be loaded, every key stays enabled; if the server is down, the next calculation says so.
+- **Errors.** Messages are chosen by the error `code`, never by the API's `message` text (for example `division_by_zero` shows "Can't divide by zero"). The client adds `network` (no response, or a proxy error page instead of the API's JSON) and `timeout` (10 seconds). A failed request changes nothing but the message: after a network error `=` retries, and after `5 ÷ 0 =` you can correct the `0`. The client checks each operand is a well-formed number before sending it; the server still validates everything.
+- **While a request is in flight,** every key except `AC` is ignored, since typing ahead against a result you have not seen is ambiguous. A spinner fades in only after 200 ms, so fast responses do not flicker. `AC` cancels the request, and a late response is ignored.
+- **Long numbers** (up to 34 digits, or scientific notation such as `1.23E+42`) get a smaller font as they grow and wrap onto a second line instead of overflowing.
+- **Accessibility.** Every key is a `<button>` with a spoken name ("divided by", "square root", "change sign"). Results and the pending operation are announced through a polite live region; errors use `role="alert"`. Focus rings are visible.
+- **Structure.** `api/client.ts` is the only module that calls `fetch`. `calculator/state.ts` is a pure reducer: an action that needs a result puts a request into the state, and `useCalculator` sends it and feeds the answer back, matched by id. The reducer is tested with plain action sequences; the UI tests mock the client module and go through roles and labels.
+- **Same origin in dev.** The Vite dev server proxies `/api` to the backend, so the browser sees one origin and no CORS is configured.
+
 ### Still to be written
 
 TODO:
 
-- Client-side chaining instead of an expression parser
-- Same-origin deployment (Vite proxy in dev, nginx in Docker), so no CORS
+- Same-origin deployment in Docker (nginx serving the frontend and proxying `/api`)
 
 ## AI usage
 

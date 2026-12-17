@@ -58,6 +58,7 @@ docs/       assignment and supporting docs
 - Chaining is client-side: the previous result becomes the left operand of the next operation. There is no expression parser or operator precedence; this is a documented assumption.
 - All HTTP goes through one isolated API client module, so components and tests can mock it.
 - Input validation and error display on the client. The server is still the source of truth for validation.
+- Styling: Tailwind v4 via `@tailwindcss/vite`.
 - Tests: Vitest + Testing Library (jsdom). Setup lives in `src/test/setup.ts`. Test behaviour through the UI (roles and labels), not implementation details.
 
 ### Integration

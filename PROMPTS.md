@@ -212,6 +212,8 @@ The review prompt is kept word for word in `.claude/agents/code-reviewer.md`, un
 > - skip that content type
 > - skip ADR for this, README is enough
 
+> commit, review, fix (if applies), push
+
 **Outcome:**
 - Accepted: the plan as drafted. `calc.Operations()` lists the operations in a fixed order (the tables are maps, so iterating them would shuffle the keypad), with a test that the order list and the tables hold the same operations. A method-less pattern per path and a catch-all make 405 and 404 use the JSON envelope too; the mux would otherwise answer them in plain text.
 - Changed: three open questions from the plan were settled. Every `out_of_range` is a 422, even for an input like `1e9999`; there is no `Content-Type` check (415); no ADR, the README holds the API rationale.
@@ -223,4 +225,80 @@ The review prompt is kept word for word in `.claude/agents/code-reviewer.md`, un
 
 **Commits:**
 - `b07a4b4` feat(api): add calculate, operations and health endpoints
-- fix: address code review findings for the HTTP API (this commit)
+- `322d951` fix: address code review findings for the HTTP API
+
+## 6. Frontend
+
+**Goal:** build the calculator UI in React and TypeScript: a phone-style keypad and display that chains operations like a pocket calculator, does no arithmetic in the browser, explains errors in plain words, and works with touch, mouse, keyboard and screen readers. Styling with Tailwind v4.
+
+**Key prompts (verbatim):**
+
+> Chunk 4: the frontend. The backend API is done and documented in the README
+> (POST /api/v1/calculate, GET /api/v1/operations, error envelope with stable codes).
+>
+> Product: a calculator that feels like a real one: something you'd use on your
+> phone, not a form with two inputs and a select. Clean, modern look; works well on
+> mobile and desktop. Styling with Tailwind v4.
+>
+> What matters most, in this order:
+> 1. Correct behaviour. Chaining works like a pocket calculator: the previous result
+>    becomes the left operand of the next operation (no expression parser, no
+>    precedence; already a documented assumption). Unary ops (sqrt) apply to the
+>    current value. The server does all arithmetic; the client never computes.
+> 2. Clear errors. Validate what the client can (e.g. malformed input) before calling
+>    the API, and turn API errors into friendly messages using the error codes, not
+>    the message text. Network failures shouldn't leave the UI in a broken state.
+> 3. Testable structure. Calculator state logic separated from rendering so it can
+>    be tested on its own; the API client stays isolated and mockable. UI tests go
+>    through roles and labels, per CLAUDE.md.
+> 4. Accessible and keyboard-friendly: real buttons, sensible labels for symbols,
+>    results and errors announced to screen readers, and the keyboard works for
+>    digits, operators, Enter, Backspace and Escape.
+>
+> Things I want the plan to decide and justify (keep the answers simple):
+> - The state model and how chaining, "=", repeated operators, clear and backspace behave.
+> - How the keypad uses GET /api/v1/operations (and what happens if that call fails).
+> - How the percent key behaves; the README leaves calculator-style "200 + 10%"
+>   semantics to the frontend.
+> - How long results (up to 34 digits, or scientific notation) display without
+>   breaking the layout.
+> - Loading state while a request is in flight, and whether input is blocked meanwhile.
+>
+> Out of scope: history, themes beyond what's cheap, persistence, extra operations.
+> This is the largest chunk, but keep it lean: build the core calculator well, and
+> if something isn't asked for above, ask me first.
+>
+> Plan first. Then build in a few self-contained commits, update the README's
+> frontend sections, and draft the PROMPTS.md entry.
+
+> about your questions:
+> 1) yes, add +- key
+> 2) elaborate, why two? why not a single 2 by 1 "=" sign?
+
+> yes, keep repeat, go ahead with the plan
+
+> anything pending for plan item 4?
+
+> add the Tailwind line, add the explicit 90% coverage threshold, add the prompts.md entry, then commit (with prompt entry as part of this commit, without the hash)
+
+**Outcome:**
+- **Accepted:** the plan as drafted.
+  - Calculator state is a pure reducer: an action that needs a result puts a request into the state, and a hook sends it and feeds the answer back, matched by id.
+  - Input is ignored while a request is in flight, except AC, which cancels it.
+  - A failed request changes nothing but the message, so `=` retries after a network error and the `0` of `5 ÷ 0` can be corrected.
+  - The keypad layout is fixed on the client; `GET /api/v1/operations` only enables or disables keys, and every key stays enabled if that call fails.
+  - `%` means "of the left operand" after `+`/`−` and "÷100" otherwise, built on the API's `percent`.
+  - Long results step down in font size and wrap; they are never rounded on the client.
+- **Changed: two additions I approved.**
+  - **± key.** Without it a negative operand could not be typed. It flips the sign of the string, so the client still does no arithmetic.
+  - **Repeating `=`.** `2 + 3 = =` gives 8, as on a pocket calculator. My question about "two `=` keys" came from the AI's ASCII sketch, which drew one two-row key as two cells; there is one key.
+- **Changed: after asking what was still pending for the chunk.** I added a 90% coverage threshold, so `npm run coverage` now fails below it (checked by forcing 99%), and a Tailwind line in CLAUDE.md.
+- **Changed: implementation differs from the plan in two places.**
+  - The expression line (`200 +`) ellipsizes the left operand and always shows the operator, instead of shrinking like the value.
+  - The 10-second timeout uses an `AbortController` with `setTimeout` instead of `AbortSignal.timeout`, so it does not depend on browser support and can be tested with fake timers.
+- **Found in the browser check against the real API:** on a 375×667 phone the layout overflowed by about 25px. The display's minimum height is now smaller on phones only. The same check confirmed `0.1 + 0.2 = 0.3`, a 34-digit `1 ÷ 3` wrapping onto two lines, the ÷0 message, and a network failure with the API stopped, followed by a working retry after restarting it.
+- **Rejected:** nothing.
+
+**Commits:**
+- `1321f61` feat(frontend): add API client and calculator state
+- feat(frontend): add calculator UI with keyboard support (this commit)

@@ -1,16 +1,20 @@
+@import 'tailwindcss';
+
+@theme {
+  /* Fades the busy spinner in after a short delay, so fast responses
+     don't flicker. */
+  --animate-appear: appear 0s 200ms both;
+
+  @keyframes appear {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+}
+
 :root {
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  line-height: 1.5;
-  color-scheme: light dark;
-}
-
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-}
-
-body {
-  margin: 0;
-  min-height: 100vh;
+  color-scheme: dark;
 }

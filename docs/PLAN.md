@@ -16,7 +16,8 @@ Each chunk: plan, then build, then the diff is reviewed before each commit, then
 - Routing with Go 1.22+, request size limit, reject unknown fields, JSON error format (404 and 405 included), mapping errors to 4xx/500, `GET /healthz`, graceful shutdown
 - Done when: handler tests with `httptest` pass and the README has the API section with curl examples
 
-## 4. Frontend
+## 4. Frontend (done)
+- Decided: a pure reducer with server-side arithmetic only, pocket-calculator chaining with a repeating `=`, a ± key, a calculator-style `%` built on the API's `percent`, a fixed keypad whose keys are enabled from `GET /api/v1/operations` (all enabled if that call fails), input blocked while a request is in flight, messages chosen by error code, failures that keep the state, Tailwind v4
 - API client module, calculator state handling (chaining, input validation), keypad and display components, works on mobile
 - Done when: tests through the UI pass with the API client mocked, and coverage passes
 
