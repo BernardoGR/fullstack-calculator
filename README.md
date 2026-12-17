@@ -2,27 +2,58 @@
 
 A calculator with a Go REST API and a React + TypeScript frontend, built as a take-home assignment ([brief](docs/ASSIGNMENT.md)).
 
-> 🚧 Work in progress: the sections marked TODO are filled in as each part is built.
-
 ## Overview
 
 A phone-style calculator: type a number, pick an operation, chain as many as you like. The browser never does arithmetic; every result comes from the Go API, which computes in exact decimals, so `0.1 + 0.2` is `0.3`. Operations: add, subtract, multiply, divide, power, percent and square root. It works with mouse, touch and keyboard.
 
-TODO: screenshot.
+![The calculator on a phone-sized screen: 0.1 + 0.2 before pressing =, and 0.3 after](docs/screenshot.png)
+
+*`0.1 + 0.2` before `=` (left) and the exact `0.3` the API returns (right).*
 
 ## Repository layout
 
 ```
-backend/    Go API (stdlib net/http)
-frontend/   Vite + React + TypeScript
-docs/       assignment and supporting docs
+backend/              Go API (stdlib net/http)
+  cmd/api/              main: config, server, graceful shutdown, healthcheck subcommand
+  internal/calc/        decimal arithmetic, no HTTP
+  internal/httpapi/     handlers, routing, JSON error envelope
+frontend/             Vite + React + TypeScript
+  src/api/              the only module that calls fetch
+  src/calculator/       keypad definition, state reducer, hook
+  src/components/       display and keypad
+  nginx/                nginx config for the Docker image
+docs/                 assignment, project plan, ADRs, screenshot
+compose.yaml          two-service stack: api + web
+Makefile              setup, dev, test, coverage, lint, build (`make help` lists them)
+PROMPTS.md            AI prompts and how their output was used
+.claude/              AI assistant config: code-review subagent and pre-push review gate
+```
+
+## How a request flows
+
+One calculation, from key press to display. In dev the proxy is the Vite dev server; in Docker it is nginx. Either way the browser sees one origin.
+
+```mermaid
+sequenceDiagram
+    participant UI as Browser (React)
+    participant P as Vite dev server or nginx
+    participant H as httpapi handler
+    participant C as calc
+    UI->>P: POST /api/v1/calculate {"op":"add","operands":["0.1","0.2"]}
+    P->>H: same request (/api proxied, path unchanged)
+    H->>H: decode JSON, check op and operand count, calc.Parse each operand
+    H->>C: Eval(add, 0.1, 0.2)
+    C-->>H: 0.3, or a sentinel error (ErrDivisionByZero, ...)
+    H-->>P: 200 {"result":"0.3"}, or 4xx {"error":{"code","message"}}
+    P-->>UI: same response
+    UI->>UI: show the result, or a message chosen by the error code
 ```
 
 ## Prerequisites
 
 - [asdf](https://asdf-vm.com) for the pinned toolchain in `.tool-versions` (Node 24 LTS, Go 1.27)
 - `make`
-- Docker with Compose v2 (optional, for the full-stack container setup)
+- Docker with Compose v2 (optional, for the full-stack container setup). Docker Engine 25 or later polls healthchecks every second during startup; older engines work but wait for the 5-second interval
 
 ## Setup
 
@@ -30,7 +61,7 @@ docs/       assignment and supporting docs
 make setup   # installs Node + Go via asdf, then Go modules and npm packages
 ```
 
-TODO: notes for running without asdf.
+Without asdf: install Go 1.27.5 or newer (`backend/go.mod` requires it) and Node 24 any other way, put them on your `PATH`, then run `make deps` instead of `make setup`. Every other target works the same.
 
 ## Running locally
 
@@ -42,7 +73,7 @@ make dev-backend   # http://localhost:8080
 
 The port comes from `PORT` (default `8080`). On Ctrl-C or `SIGTERM` the server stops taking new connections and gives in-flight requests up to 10 seconds to finish.
 
-`api healthcheck` (for example `go run ./cmd/api healthcheck`) checks a running server instead of starting one: it requests `/healthz` on `127.0.0.1:$PORT` and exits `0` on a 200 and `1` otherwise. The Docker image uses it as its healthcheck, since the image has no shell or `curl`.
+`api healthcheck` (for example `cd backend && go run ./cmd/api healthcheck`) checks a running server instead of starting one: it requests `/healthz` on `127.0.0.1:$PORT` and exits `0` on a 200 and `1` otherwise. The Docker image uses it as its healthcheck, since the image has no shell or `curl`.
 
 ### Frontend
 
@@ -84,7 +115,7 @@ All bodies are JSON. Numbers travel as **strings**, in both directions, so no va
 
 ### `POST /api/v1/calculate`
 
-Request: `{"op": "<name>", "operands": ["<number>", ...]}`. Operands are plain or scientific notation (`"-12.5"`, `"1e3"`), at most 100 characters each; unknown fields are rejected and the body is limited to 4 KiB.
+Request: `{"op": "<name>", "operands": ["<number>", ...]}`. Operands are plain or scientific notation (`"-12.5"`, `"1e3"`), at most 100 characters each; unknown fields are rejected and the body is limited to 4 KiB. Field names follow Go's `encoding/json`: they match regardless of case (`"OP"` is read as `op`), and if a key appears twice the last one wins.
 
 Response: `200 {"result": "<number>"}`, formatted as described under [Arithmetic](#arithmetic-backendinternalcalc).
 
@@ -161,11 +192,47 @@ make coverage   # coverage reports for both layers
 make lint       # gofmt, go vet, oxlint, tsc, and Dockerfile versions against .tool-versions
 ```
 
-The frontend coverage run fails if statements, branches, functions or lines drop below 90%.
+The frontend coverage run fails if statements, branches, functions or lines drop below 90%. `go test` also runs `FuzzParse`'s seed corpus; to fuzz for real, `cd backend && go test -run='^$' -fuzz=FuzzParse ./internal/calc`.
 
-TODO: coverage summary.
+### Coverage
+
+`make coverage` prints a summary for each layer and writes HTML reports to `backend/coverage.html` and `frontend/coverage/index.html` (both gitignored). Measured at `94423fe`; the commits after it change only docs and the Makefile.
+
+Backend, statement coverage (`go test -cover`):
+
+| Package | Coverage |
+| --- | --- |
+| `internal/calc` | 100% |
+| `internal/httpapi` | 100% |
+| `cmd/api` | 52.9% |
+| Total | 90.6% |
+
+`cmd/api` is process wiring. `run` (start, serve, graceful shutdown) and the `healthcheck` subcommand are tested, at 80% and 90%. `main`, which calls `os.Exit`, and the `PORT` lookup are not.
+
+Frontend, 105 tests (Vitest with v8 coverage):
+
+| Statements | Branches | Functions | Lines |
+| --- | --- | --- | --- |
+| 96.4% | 95.6% | 100% | 99.4% |
 
 ## Design decisions and assumptions
+
+### Assumptions
+
+The choices a reader might not expect, in one place; the sections below give the reasons.
+
+- **Chaining, no precedence.** Each operation runs as soon as the next operator is pressed, like a pocket calculator: `5 + 3 × 2 =` is `16`. There is no expression parser. ([Frontend](#frontend-frontend))
+- **One endpoint, operation as data.** The brief asks for "endpoints"; there is one `POST /api/v1/calculate` that takes the operation name, not a route per operation. ([API](#api-backendinternalhttpapi))
+- **Exact decimals, 34 significant digits, round half-even.** Only results that can't be exact (`1 ÷ 3`, `√2`) are rounded, once, to decimal128 precision. ([Arithmetic](#arithmetic-backendinternalcalc))
+- **Range.** Inputs and results stay within decimal128's exponent range, about 10^±6144; inputs are at most 100 characters.
+- **Percentage.** The API's `percent(a, b)` is "b percent of a". The `%` key builds the calculator meaning on top: `200 + 10 % =` is `220`, `200 × 10 % =` is `20`.
+- **Powers** take whole-number exponents from -1000 to 1000; `0^0 = 1`.
+- **No complex numbers:** the square root of a negative number is an error.
+- **Numbers travel as JSON strings**, both ways; operands sent as JSON numbers are rejected.
+- **JSON field names** follow Go's `encoding/json`: case-insensitive, and the last of duplicate keys wins.
+- **The server does all the arithmetic and is the source of truth for validation.** The browser only checks that an operand is a well-formed number.
+- **Stateless and same-origin.** No history, persistence or auth; no CORS, because dev and Docker both serve the app and the API on one origin.
+- **Docker is for running the whole app locally**, not a production deployment: no TLS, registry or orchestration beyond compose.
 
 ### Arithmetic (`backend/internal/calc`)
 
@@ -185,7 +252,12 @@ Why decimals, why `apd` and what the alternatives were: [ADR 0001](docs/adr/0001
 
 ### API (`backend/internal/httpapi`)
 
-- **One endpoint, operation as data.** `POST /api/v1/calculate` takes the operation name rather than having one route per operation. Adding an operation is then a change to `calc` alone, and `GET /api/v1/operations` reads the same tables, so the server and the keypad cannot disagree about what exists.
+- **One endpoint, operation as data.** The brief asks for "endpoints for calculator operations". I considered one route per operation (`POST /api/v1/add`, `/div`, ...) and chose a single `POST /api/v1/calculate` that takes the operation name instead:
+  - On the server, adding an operation is a change to `calc` alone: no new route, handler or API-client code. The keypad only needs a key for it.
+  - `GET /api/v1/operations` reads the same tables, so the server and the keypad can't disagree about what exists.
+  - Validation, error mapping and the client are one path instead of seven near-copies.
+
+  Trade-off: per-operation routes are more self-describing in logs and docs. If they were needed, they'd be thin aliases over the same `Eval` call.
 - **Numbers as strings.** A JSON number is decoded as a binary float by most clients (JavaScript always), which would undo the decimal arithmetic before it starts. Operands sent as JSON numbers are rejected rather than converted.
 - **400 or 422.** 400 means the request itself is wrong (bad JSON, unknown operation, a value that is not a number). 422 means the request is well-formed but the arithmetic has no answer (division by zero, square root of a negative). An operand outside the representable range (`1e9999`) is a 422 too, the same as a result outside it: every `out_of_range` has one status.
 - **Thin handlers.** They decode, validate the shape, and call `calc`; `calc`'s sentinel errors are mapped to status and code in one table. Anything not in that table is a bug and becomes an opaque 500.
@@ -223,6 +295,21 @@ Why decimals, why `apd` and what the alternatives were: [ADR 0001](docs/adr/0001
 - **Healthchecks.** Distroless has no shell or `curl`, so the API binary checks itself (`api healthcheck`). Checks run every 5 seconds, and every second during startup on Docker Engine 25 or later.
 - **nginx mirrors the dev proxy.** `/api` is proxied by prefix with the path unchanged, like the Vite proxy. Any other path that isn't a file gets `index.html`, like Vite's SPA fallback. nginx re-resolves the `api` name through Docker's DNS, so a restarted API container is picked up without restarting nginx. A stopped API fails within 2 seconds (`proxy_connect_timeout`) with a 504, which the UI shows as "Can't reach the server", instead of hanging past the client's 10-second timeout. nginx keeps its default 1 MB body cap as a backstop. The API's 4 KiB limit is far below it, so an oversized request gets the API's JSON 413; only a body over 1 MB gets nginx's own HTML 413.
 - **Caching, compression and security headers.** Content-hashed files under `/assets/` are cached for a year, `index.html` is revalidated on every load, and text responses are gzipped (with `Vary: Accept-Encoding`, so shared caches keep the two versions apart). Every response carries `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` and a strict Content-Security-Policy (`default-src 'self'`, no framing). The page loads nothing from other origins and has no inline scripts, so the policy needs no exceptions.
+
+## Time spent
+
+The brief suggests about 2–4 hours.
+
+| Part | Time |
+| --- | --- |
+| 1. Repository scaffold | _h_ |
+| 2. Arithmetic (`internal/calc`) and its decimal ADR | _h_ |
+| Review process (code-review subagent and push gate) | _h_ |
+| 3. HTTP API | _h_ |
+| 4. Frontend | _h_ |
+| 5. Docker | _h_ |
+| 6. Finishing (README, consistency pass, final checks) | _h_ |
+| **Total** | _h_ |
 
 ## AI usage
 
