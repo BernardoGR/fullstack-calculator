@@ -22,7 +22,7 @@ docs/       assignment and supporting docs
 
 - [asdf](https://asdf-vm.com) for the pinned toolchain in `.tool-versions` (Node 24 LTS, Go 1.27)
 - `make`
-- Docker with Compose (optional, for the full-stack container setup)
+- Docker with Compose v2 (optional, for the full-stack container setup)
 
 ## Setup
 
@@ -56,7 +56,21 @@ Keyboard: digits, `.` (or `,`), `+ - * / ^ %`, `Enter` or `=` for equals, `Backs
 
 ## Running with Docker
 
-TODO
+```sh
+docker compose up --build   # http://localhost:8000
+docker compose down
+```
+
+The whole app is served on one origin. The default host port is 8000 so it doesn't clash with `make dev-backend` on 8080; set `WEB_PORT` to pick another (`WEB_PORT=9000 docker compose up --build`).
+
+| Service | Built from | What it does |
+| --- | --- | --- |
+| `api` | `backend/Dockerfile`: the Go binary on distroless | Serves the API on port 8080 inside the compose network. It isn't published to the host |
+| `web` | `frontend/Dockerfile`: the built frontend on nginx | Serves the frontend and proxies `/api` to `api`, so the browser sees one origin, as with the Vite dev server |
+
+- `web` starts only once `api` reports healthy. The API image checks itself with `/api healthcheck`; the nginx image fetches `/`. `docker compose ps` shows both.
+- The [curl examples](#examples) work through nginx with `localhost:8000` in place of `localhost:8080`.
+- Building the images doesn't run tests or lint; `make test lint` does.
 
 ## API
 
@@ -144,6 +158,7 @@ curl -s localhost:8080/api/v1/operations
 ```sh
 make test       # backend + frontend unit tests
 make coverage   # coverage reports for both layers
+make lint       # gofmt, go vet, oxlint, tsc, and Dockerfile versions against .tool-versions
 ```
 
 The frontend coverage run fails if statements, branches, functions or lines drop below 90%.
@@ -198,11 +213,16 @@ Why decimals, why `apd` and what the alternatives were: [ADR 0001](docs/adr/0001
 - **Structure.** `api/client.ts` is the only module that calls `fetch`. `calculator/state.ts` is a pure reducer: an action that needs a result puts a request into the state, and `useCalculator` sends it and feeds the answer back, matched by id. The reducer is tested with plain action sequences; the UI tests mock the client module and go through roles and labels.
 - **Same origin in dev.** The Vite dev server proxies `/api` to the backend, so the browser sees one origin and no CORS is configured.
 
-### Still to be written
+### Containers (`backend/Dockerfile`, `frontend/Dockerfile`, `compose.yaml`)
 
-TODO:
-
-- Same-origin deployment in Docker (nginx serving the frontend and proxying `/api`)
+- **Multi-stage builds, small final images.** The API is a static binary (`CGO_ENABLED=0`, `-trimpath`) on `gcr.io/distroless/static-debian13:nonroot`: no shell, no package manager, about 9 MB in all. The frontend is built with Node, and only `dist/` is copied into `nginxinc/nginx-unprivileged` (alpine-slim, about 19 MB). Neither final image holds source code, `node_modules` or a compiler.
+- **Non-root and read-only.** Both images run as unprivileged users (distroless `nonroot`, and nginx as uid 101 on port 8080). Compose also makes each root filesystem read-only (nginx gets a tmpfs `/tmp`), drops all Linux capabilities and sets `no-new-privileges`.
+- **Reproducible builds.** The builder images use the exact Go and Node versions in `.tool-versions`, and `make lint` fails if a Dockerfile drifts from them. Dependencies come from `go.sum` and `package-lock.json` (`npm ci`), and `GOTOOLCHAIN=local` stops Go from fetching a different toolchain. Base images are pinned by tag, not digest. Digests would make builds byte-for-byte repeatable, but they also freeze OS security patches unless a bot such as Renovate bumps them; that's the next step once there is CI.
+- **Cached layers.** Each Dockerfile copies the dependency manifests and installs from them before copying the source, so a code change reuses the installed dependencies. Build stages run on the host's platform (Go cross-compiles), so building for another architecture needs no emulation.
+- **No tests in the image build.** Tests and lint belong in `make test lint` and, later, in CI. Running them in every image build would only slow it down. The frontend build still type-checks (`tsc -b`).
+- **Healthchecks.** Distroless has no shell or `curl`, so the API binary checks itself (`api healthcheck`). Checks run every 5 seconds, and every second during startup on Docker Engine 25 or later.
+- **nginx mirrors the dev proxy.** `/api` is proxied by prefix with the path unchanged, like the Vite proxy. Any other path that isn't a file gets `index.html`, like Vite's SPA fallback. nginx re-resolves the `api` name through Docker's DNS, so a restarted API container is picked up without restarting nginx. A stopped API fails within 2 seconds (`proxy_connect_timeout`) with a 504, which the UI shows as "Can't reach the server", instead of hanging past the client's 10-second timeout. The request size limit is left to the API, so clients get its JSON 413.
+- **Caching, compression and security headers.** Content-hashed files under `/assets/` are cached for a year, `index.html` is revalidated on every load, and text responses are gzipped. Every response carries `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` and a strict Content-Security-Policy (`default-src 'self'`, no framing). The page loads nothing from other origins and has no inline scripts, so the policy needs no exceptions.
 
 ## AI usage
 

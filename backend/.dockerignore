@@ -1,0 +1,10 @@
+# Only the Go module goes into the build context.
+bin/
+api
+*.out
+*.test
+coverage.html
+.env
+.env.*
+Dockerfile
+.dockerignore

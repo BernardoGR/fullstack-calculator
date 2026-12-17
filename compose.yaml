@@ -1,0 +1,24 @@
+# The whole app on one origin: http://localhost:${WEB_PORT:-8000}
+#   docker compose up --build
+name: calculator
+
+services:
+  # Go API. Not published to the host: only `web` reaches it, by service name.
+  api:
+    build: ./backend
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
+  # nginx: serves the built frontend and proxies /api to `api`.
+  web:
+    build: ./frontend
+    ports:
+      - "${WEB_PORT:-8000}:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]

@@ -9,7 +9,7 @@ FRONTEND := frontend
         dev-backend dev-frontend \
         test test-backend test-frontend \
         coverage coverage-backend coverage-frontend \
-        lint lint-backend lint-frontend build clean
+        lint lint-backend lint-frontend lint-docker build clean
 
 help: ## List available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | \
@@ -49,7 +49,7 @@ coverage-backend:
 coverage-frontend:
 	cd $(FRONTEND) && npm run coverage
 
-lint: lint-backend lint-frontend ## Run vet/format checks and linters
+lint: lint-backend lint-frontend lint-docker ## Run vet/format checks and linters
 
 lint-backend:
 	cd $(BACKEND) && test -z "$$(gofmt -l .)" || { gofmt -l .; exit 1; }
@@ -57,6 +57,13 @@ lint-backend:
 
 lint-frontend:
 	cd $(FRONTEND) && npm run lint && npm run typecheck
+
+# The Dockerfiles' toolchain versions must match .tool-versions.
+lint-docker:
+	@check() { want=$$(awk -v t="$$1" '$$1 == t {print $$2}' .tool-versions); \
+	  grep -qx "ARG $$2=$$want" $$3 || { echo "$$3: $$2 must be $$want, as in .tool-versions"; exit 1; }; }; \
+	check golang GO_VERSION $(BACKEND)/Dockerfile && \
+	check nodejs NODE_VERSION $(FRONTEND)/Dockerfile
 
 build: ## Build the API binary and the frontend bundle
 	cd $(BACKEND) && go build -o bin/api ./cmd/api

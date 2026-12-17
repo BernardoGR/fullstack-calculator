@@ -21,7 +21,8 @@ Each chunk: plan, then build, then the diff is reviewed before each commit, then
 - API client module, calculator state handling (chaining, input validation), keypad and display components, works on mobile
 - Done when: tests through the UI pass with the API client mocked, and coverage passes
 
-## 5. Docker
+## 5. Docker (done)
+- Decided: distroless `static-debian13:nonroot` for the API with an `api healthcheck` subcommand; `nginx-unprivileged` alpine-slim for the web; builder versions pinned to `.tool-versions` (checked by `make lint`), tags rather than digests; no tests in the image build; host port `WEB_PORT` (default 8000), API not published; read-only, no capabilities, `no-new-privileges`; nginx cache headers, gzip and a strict CSP
 - Multi-stage Dockerfile for the API (distroless or scratch) and for nginx serving the frontend and proxying `/api`; docker-compose
 - Done when: `docker compose up` serves the working app on one origin
 

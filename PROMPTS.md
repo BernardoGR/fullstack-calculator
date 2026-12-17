@@ -306,3 +306,58 @@ The review prompt is kept word for word in `.claude/agents/code-reviewer.md`, un
 - `1321f61` feat(frontend): add API client and calculator state
 - `f191fac` feat(frontend): add calculator UI with keyboard support
 - docs: match the README to the calculator's key behaviour (this commit)
+
+## 5. Docker
+
+**Goal:** make `docker compose up` serve the working app on one origin, with the Go API on a minimal image and nginx serving the built frontend and proxying `/api`. The images had to be small, non-root and reproducible, with healthchecks and startup ordering, and the README had to cover them.
+
+**Key prompts (verbatim):**
+
+> Chunk 5: Docker. Goal: `docker compose up` serves the working app on one origin,
+> as already described in CLAUDE.md (Go API + nginx serving the built frontend and
+> proxying /api; no CORS).
+>
+> What matters:
+> - Small, secure images: multi-stage builds, minimal runtime image for the API,
+>   non-root where it's cheap, no dev dependencies or source in the final images.
+> - Reproducible builds: toolchain versions match .tool-versions; dependency
+>   layers cached so code changes don't reinstall everything.
+> - It works out of the box: healthchecks, the frontend waits for the API, and
+>   the SPA routes and /api proxy behave the same as in dev.
+> - README: how to run it and what each service does.
+>
+> Let the plan decide and justify: base images, how nginx is configured, ports
+> and env vars, and whether tests or lint run inside the build.
+>
+> Out of scope: CI, registries, orchestration beyond compose. If something isn't
+> asked for above, ask me first.
+>
+> Plan first. Then build in self-contained commits and draft the PROMPTS.md entry.
+
+> yes, commit it and show me the next diff
+
+**Outcome:**
+- **Accepted:** the plan as drafted.
+  - The API image is distroless `static-debian13:nonroot`. The web image is `nginx-unprivileged` alpine-slim, which runs as uid 101 on 8080.
+  - Builder images use the exact versions in `.tool-versions`, and a new `make lint` check fails if a Dockerfile drifts. Base images are pinned by tag, not digest, because digests freeze security patches unless a bot bumps them.
+  - Tests and lint don't run in the image build; the frontend build still type-checks.
+  - Distroless has no shell, so the API binary gets an `api healthcheck` subcommand.
+  - The API isn't published to the host. The web port is `WEB_PORT`, default 8000, so it doesn't clash with `make dev-backend`.
+  - nginx proxies `/api` by prefix with the path unchanged and falls back to `index.html`, mirroring the Vite dev server. It re-resolves the `api` name, so a restarted API container is picked up.
+- **Changed: extras the AI asked about first, all approved.** Cache headers (hashed assets immutable, `index.html` no-cache), gzip, security headers with a strict CSP, and compose hardening (read-only root filesystem, all capabilities dropped, `no-new-privileges`).
+- **Changed: found while verifying.**
+  - The Docker engine here (24.0.7) ignores `--start-interval`, which needs Engine 25+, so `web` waited a full 10 s healthcheck interval. The interval is now 5 s.
+  - With the API stopped, nginx waited up to its 60 s default to connect, so the UI showed the client's 10 s timeout message instead of "Can't reach the server". `proxy_connect_timeout 2s` makes it fail fast.
+- **Verified:**
+  - Image sizes: API 9.3 MB, web 19.3 MB.
+  - Both containers healthy, `web` started after `api`, both root filesystems read-only.
+  - JSON 404, 422 and 413 come back through the proxy.
+  - The SPA fallback, cache headers, gzip and the security headers on assets.
+  - nginx followed the API to a new IP without a restart.
+  - The dependency layers stayed cached after a code change.
+  - In the browser: `0.1 + 0.2 = 0.3`, the ÷0 message, no CSP violations, "Can't reach the server" with the API stopped, and a retry with `=` after restarting it.
+- **Rejected:** nothing.
+
+**Commits:**
+- `57ce037` feat(api): add a healthcheck subcommand for container probes
+- build: add Dockerfiles and compose for a one-origin deployment (this commit)

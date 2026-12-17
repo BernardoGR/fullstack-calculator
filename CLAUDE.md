@@ -64,7 +64,7 @@ docs/       assignment and supporting docs
 ### Integration
 
 - Dev: the Vite dev server proxies `/api` to `http://localhost:8080` (override with `API_URL`).
-- Docker (later chunk): docker-compose with two services, the Go API and nginx serving the built frontend and proxying `/api` to the API. The browser sees one origin, so no CORS is configured anywhere. Each service has its own multi-stage Dockerfile.
+- Docker: `compose.yaml` with two services, `api` (the Go API on distroless) and `web` (nginx serving the built frontend and proxying `/api` to `api`). The browser sees one origin, so no CORS is configured anywhere. Each service has its own multi-stage Dockerfile; the nginx config is in `frontend/nginx/`. The host port is `WEB_PORT` (default 8000). The Dockerfiles' `GO_VERSION` and `NODE_VERSION` must match `.tool-versions`, and `make lint` checks them.
 
 ## Non-goals
 
@@ -80,7 +80,8 @@ make dev-backend    # API on :8080
 make dev-frontend   # Vite on :5173
 make test           # all unit tests
 make coverage       # coverage for both layers
-make lint           # gofmt, go vet, oxlint, tsc
+make lint           # gofmt, go vet, oxlint, tsc, Dockerfile versions
+docker compose up --build   # full stack on http://localhost:8000
 make build          # API binary and frontend bundle
 bash .claude/hooks/push-gate-test.sh   # tests for the pre-push review gate
 ```
