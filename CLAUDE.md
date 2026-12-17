@@ -47,7 +47,7 @@ docs/       assignment and supporting docs
   - `internal/calc`: pure arithmetic with no HTTP imports, fully unit-tested
   - `internal/httpapi`: thin handlers that decode, validate, call `calc` and encode
 - Errors: `calc` returns sentinel errors (`ErrDivisionByZero`, ...). Handlers map them to 4xx with `errors.Is`. Unexpected errors become 500 without leaking internals.
-- One consistent JSON error envelope for every error response. Its exact shape is decided in the backend chunk and documented in the README.
+- One consistent JSON error envelope for every error response, 404 and 405 included: `{"error":{"code","message"}}`, where `code` is stable and `message` is for people. The codes and statuses are listed in the README.
 - Decimal arithmetic, not `float64`, so results like `0.1 + 0.2` are exact. Library: `cockroachdb/apd/v3`, at 34 digits with round-half-even. The arithmetic rules are in the `calc` package docs and the README. Guard NaN and Inf at the boundaries.
 - Operations: binary (add, subtract, multiply, divide, power, percentage) and unary (sqrt). Percentage semantics must be documented explicitly in the README.
 - Tests: table-driven, `go test -race ./...`, with coverage via `make coverage-backend`.
@@ -79,7 +79,7 @@ make setup          # asdf toolchain + go mod download + npm ci
 make dev-backend    # API on :8080
 make dev-frontend   # Vite on :5173
 make test           # all unit tests
-make coverage       # coverage for both layers
+make coverage       # coverage for both layers (HTML in backend/coverage.html, frontend/coverage/)
 make lint           # gofmt, go vet, oxlint, tsc, Dockerfile versions
 docker compose up --build   # full stack on http://localhost:8000
 make build          # API binary and frontend bundle

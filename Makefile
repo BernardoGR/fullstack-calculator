@@ -35,31 +35,32 @@ dev-frontend: ## Run the Vite dev server (proxies /api to :8080)
 
 test: test-backend test-frontend ## Run all unit tests
 
-test-backend:
+test-backend: ## Run Go tests with the race detector
 	cd $(BACKEND) && go test -race ./...
 
-test-frontend:
+test-frontend: ## Run Vitest once
 	cd $(FRONTEND) && npm test
 
 coverage: coverage-backend coverage-frontend ## Generate coverage reports
 
-coverage-backend:
+coverage-backend: ## Go coverage: summary, plus backend/coverage.html
 	cd $(BACKEND) && go test -coverprofile=coverage.out ./... && go tool cover -func=coverage.out
+	cd $(BACKEND) && go tool cover -html=coverage.out -o coverage.html
 
-coverage-frontend:
+coverage-frontend: ## Vitest coverage: summary, plus frontend/coverage/index.html
 	cd $(FRONTEND) && npm run coverage
 
 lint: lint-backend lint-frontend lint-docker ## Run vet/format checks and linters
 
-lint-backend:
+lint-backend: ## gofmt and go vet
 	cd $(BACKEND) && test -z "$$(gofmt -l .)" || { gofmt -l .; exit 1; }
 	cd $(BACKEND) && go vet ./...
 
-lint-frontend:
+lint-frontend: ## oxlint and tsc
 	cd $(FRONTEND) && npm run lint && npm run typecheck
 
 # The Dockerfiles' toolchain versions must match .tool-versions.
-lint-docker:
+lint-docker: ## Check Dockerfile toolchain versions against .tool-versions
 	@check() { want=$$(awk -v t="$$1" '$$1 == t {print $$2}' .tool-versions); \
 	  grep -qx "ARG $$2=$$want" $$3 || { echo "$$3: $$2 must be $$want, as in .tool-versions"; exit 1; }; }; \
 	check golang GO_VERSION $(BACKEND)/Dockerfile && \
@@ -70,4 +71,4 @@ build: ## Build the API binary and the frontend bundle
 	cd $(FRONTEND) && npm run build
 
 clean: ## Remove build and coverage artifacts
-	rm -rf $(BACKEND)/bin $(BACKEND)/coverage.out $(FRONTEND)/dist $(FRONTEND)/coverage
+	rm -rf $(BACKEND)/bin $(BACKEND)/coverage.out $(BACKEND)/coverage.html $(FRONTEND)/dist $(FRONTEND)/coverage

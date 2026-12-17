@@ -23,14 +23,15 @@ Each chunk: plan, then build, then the diff is reviewed before each commit, then
 
 ## 5. Docker (done)
 - Decided: distroless `static-debian13:nonroot` for the API with an `api healthcheck` subcommand; `nginx-unprivileged` alpine-slim for the web; builder versions pinned to `.tool-versions` (checked by `make lint`), tags rather than digests; no tests in the image build; host port `WEB_PORT` (default 8000), API not published; read-only, no capabilities, `no-new-privileges`; nginx cache headers, gzip and a strict CSP
-- Multi-stage Dockerfile for the API (distroless or scratch) and for nginx serving the frontend and proxying `/api`; docker-compose
+- Multi-stage Dockerfile for the API (distroless) and for nginx serving the frontend and proxying `/api`; docker-compose
 - Done when: `docker compose up` serves the working app on one origin
 
-## 6. Finishing
-- README: design decisions, request-flow diagram, coverage summary, assumptions
-- Resolved: no `docs/ARCHITECTURE.md`. Design rationale lives in ADRs under `docs/adr/`, at most 2–3, one per decision that took real thought (first: [0001, decimal arithmetic](adr/0001-decimal-arithmetic.md))
-- Last end-to-end manual check, PROMPTS.md tidied up, final push
+## 6. Finishing (done)
+- Decided: a whole-project code review before the docs; its findings fixed (exponents beyond int32 are `out_of_range`, not `invalid_number`) or documented (Go's case-insensitive, last-duplicate-wins JSON field names); a README coverage summary plus HTML reports from `make coverage`, nothing generated committed; one ADR is enough
+- README: screenshot, request-flow diagram, coverage summary, assumptions in one place, time spent; CLAUDE.md and this plan checked against the code
+- Resolved: no `docs/ARCHITECTURE.md`. Design rationale lives in ADRs under `docs/adr/`, at most 2–3, one per decision that took real thought (only one was needed: [0001, decimal arithmetic](adr/0001-decimal-arithmetic.md))
+- Last end-to-end check from a clean clone (setup, lint, tests, `docker compose up`), PROMPTS.md tidied up
 
 ## Notes
 - Chunks 2 and 3 are the ones reviewers look at hardest; if time runs short, cut from 5 and 6 first
-- Optional stretch, only if time is left: GitHub Actions CI running `make lint test`
+- Optional stretch, only if time is left: GitHub Actions CI running `make lint test` (not done)
