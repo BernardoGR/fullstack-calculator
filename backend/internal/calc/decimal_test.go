@@ -39,6 +39,7 @@ func TestParse(t *testing.T) {
 		{name: "keeps more digits than precision", in: "0.12345678901234567890123456789012345678", want: "0.12345678901234567890123456789012345678"},
 		{name: "negative zero", in: "-0", want: "0"},
 		{name: "zero with huge exponent", in: "0e99999", want: "0"},
+		{name: "zero with exponent beyond int32", in: "-0.00e999999999999", want: "0"},
 		{name: "largest exponent", in: "9e6144", want: "9E+6144"},
 		{name: "smallest exponent", in: "1e-6143", want: "1E-6143"},
 
@@ -59,7 +60,10 @@ func TestParse(t *testing.T) {
 		{name: "too long", in: "1" + strings.Repeat("0", maxInputLen), wantErr: ErrInvalidNumber},
 		{name: "exponent above range", in: "1e6145", wantErr: ErrOutOfRange},
 		{name: "exponent below range", in: "1e-6144", wantErr: ErrOutOfRange},
-		{name: "exponent beyond int32", in: "1e999999999999", wantErr: ErrInvalidNumber},
+		{name: "exponent beyond int32", in: "1e999999999999", wantErr: ErrOutOfRange},
+		{name: "negative exponent beyond int32", in: "-2.5e-999999999999", wantErr: ErrOutOfRange},
+		{name: "exponent at int32 max", in: "1e2147483647", wantErr: ErrOutOfRange},
+		{name: "malformed with huge exponent", in: "1.2.3e999999999999", wantErr: ErrInvalidNumber},
 	}
 
 	for _, tt := range tests {

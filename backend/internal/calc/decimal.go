@@ -2,6 +2,7 @@ package calc
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/cockroachdb/apd/v3"
@@ -18,6 +19,12 @@ const (
 	maxInputLen = 100
 )
 
+// numberSyntax is the plain or scientific notation Parse accepts, with the
+// coefficient captured. It is only consulted when apd rejects the text, to
+// tell a malformed number from a well-formed one whose exponent does not
+// fit apd's int32 exponent.
+var numberSyntax = regexp.MustCompile(`^([+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+))(?:[eE][+-]?[0-9]+)?$`)
+
 // Parse converts s, in plain or scientific notation, to a decimal.
 // Surrounding whitespace is ignored. The value is kept exactly as written;
 // rounding happens only in operations.
@@ -32,7 +39,18 @@ func Parse(s string) (*apd.Decimal, error) {
 
 	d, _, err := apd.NewFromString(s)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %q", ErrInvalidNumber, s)
+		m := numberSyntax.FindStringSubmatch(s)
+		switch {
+		case m == nil:
+			return nil, fmt.Errorf("%w: %q", ErrInvalidNumber, s)
+		case strings.Trim(m[1], "+-0.") == "":
+			// Zero, whatever its exponent, as below.
+			return new(apd.Decimal), nil
+		default:
+			// Well-formed, but the exponent is beyond int32, far outside
+			// the range anyway.
+			return nil, fmt.Errorf("%w: %q", ErrOutOfRange, s)
+		}
 	}
 	if d.Form != apd.Finite {
 		return nil, fmt.Errorf("%w: %q is not finite", ErrInvalidNumber, s)

@@ -138,6 +138,7 @@ func TestCalculateErrors(t *testing.T) {
 		{"exponent too large", `{"op":"pow","operands":["2","1001"]}`, 422, "exponent_out_of_range"},
 		{"result too large", `{"op":"mul","operands":["1e6000","1e6000"]}`, 422, "out_of_range"},
 		{"input too large", `{"op":"add","operands":["1e9999","1"]}`, 422, "out_of_range"},
+		{"input exponent beyond int32", `{"op":"add","operands":["1e2147483648","1"]}`, 422, "out_of_range"},
 		{"power far out of range", `{"op":"pow","operands":["1e-101","1000"]}`, 422, "out_of_range"},
 
 		// Oversized body.
