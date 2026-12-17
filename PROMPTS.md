@@ -191,4 +191,30 @@ The review prompt is kept word for word in `.claude/agents/code-reviewer.md`, un
 - Confirmed by a probe: apd gives `0^0` as NaN with an invalid-operation flag and `0^-n` as Infinity with no flag, which is why `Pow` handles a zero base itself.
 - Rejected: nothing.
 
-**Commits:** docs: add ADR for decimal arithmetic (this commit)
+**Commits:** `9eaa398` docs: add ADR for decimal arithmetic
+
+## 5. Backend HTTP API
+
+**Goal:** expose `calc` over HTTP with the standard library: one calculate endpoint, an operations listing, a health check, a single JSON error envelope, request limits and graceful shutdown.
+
+**Key prompts (verbatim):**
+
+> Plan: make the plan for Chunk 3 of the PLAN.md.
+>
+> Decisions: single POST /api/v1/calculate with {op, operands[]} as strings; result as string; error envelope {error:{code,message}}; 400 for malformed/invalid input, 422 for domain errors, 413 for oversized body, 500 opaque.
+>
+> add a GET /api/v1/operations. It lists what the calculator supports, so the frontend can build its keypad from the server instead of hardcoding it: 200 {"operations": [{"op": "add", "arity": 2}, ..., {"op": "sqrt", "arity": 1}]} The list comes from calc's operation tables
+>
+> Plan first.
+
+> go ahead with the plan with the following clarifications:
+> - use 422 for ErrOutOfRange
+> - skip that content type
+> - skip ADR for this, README is enough
+
+**Outcome:**
+- Accepted: the plan as drafted. `calc.Operations()` lists the operations in a fixed order (the tables are maps, so iterating them would shuffle the keypad), with a test that the order list and the tables hold the same operations. A method-less pattern per path and a catch-all make 405 and 404 use the JSON envelope too; the mux would otherwise answer them in plain text.
+- Changed: three open questions from the plan were settled. Every `out_of_range` is a 422, even for an input like `1e9999`; there is no `Content-Type` check (415); no ADR, the README holds the API rationale.
+- Rejected: nothing.
+
+**Commits:** feat(api): add calculate, operations and health endpoints (this commit)

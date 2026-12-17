@@ -2,6 +2,7 @@ package calc
 
 import (
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/cockroachdb/apd/v3"
@@ -77,5 +78,44 @@ func TestEval(t *testing.T) {
 			got, err := c.Eval(tt.op, operands...)
 			assertResult(t, got, err, tt.want, tt.wantErr)
 		})
+	}
+}
+
+func TestOperations(t *testing.T) {
+	t.Parallel()
+
+	want := []OpInfo{
+		{OpAdd, 2}, {OpSub, 2}, {OpMul, 2}, {OpDiv, 2}, {OpPow, 2}, {OpPercent, 2},
+		{OpSqrt, 1},
+	}
+	if got := Operations(); !slices.Equal(got, want) {
+		t.Errorf("Operations() = %v, want %v", got, want)
+	}
+}
+
+// TestOpOrderMatchesTables guards against adding an operation to a table
+// but not to opOrder, or listing one twice.
+func TestOpOrderMatchesTables(t *testing.T) {
+	t.Parallel()
+
+	seen := make(map[Op]bool)
+	for _, op := range opOrder {
+		if seen[op] {
+			t.Errorf("opOrder lists %q twice", op)
+		}
+		seen[op] = true
+		if op.Arity() == 0 {
+			t.Errorf("opOrder lists %q, which is in no table", op)
+		}
+	}
+	for op := range binaryOps {
+		if !seen[op] {
+			t.Errorf("binary op %q missing from opOrder", op)
+		}
+	}
+	for op := range unaryOps {
+		if !seen[op] {
+			t.Errorf("unary op %q missing from opOrder", op)
+		}
 	}
 }

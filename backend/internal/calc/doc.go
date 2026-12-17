@@ -21,7 +21,8 @@
 // # Operations
 //
 // Each operation is a [Calculator] method and also has an [Op] name, so
-// callers that receive the operation as data can use [Calculator.Eval]:
+// callers that receive the operation as data can use [Calculator.Eval];
+// [Operations] lists them all with their arity:
 //
 //	add      a + b
 //	sub      a - b

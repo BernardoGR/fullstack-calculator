@@ -36,6 +36,26 @@ var (
 	}
 )
 
+// opOrder lists every operation once, in the order [Operations] reports
+// them. A test checks that it matches the tables.
+var opOrder = []Op{OpAdd, OpSub, OpMul, OpDiv, OpPow, OpPercent, OpSqrt}
+
+// OpInfo describes one supported operation.
+type OpInfo struct {
+	Op    Op
+	Arity int
+}
+
+// Operations returns every supported operation with its arity, in a fixed
+// order. The caller owns the returned slice.
+func Operations() []OpInfo {
+	ops := make([]OpInfo, len(opOrder))
+	for i, op := range opOrder {
+		ops[i] = OpInfo{Op: op, Arity: op.Arity()}
+	}
+	return ops
+}
+
 // ParseOp returns the Op named s, or ErrUnknownOp. Names are case-sensitive.
 func ParseOp(s string) (Op, error) {
 	op := Op(s)

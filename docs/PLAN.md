@@ -10,9 +10,10 @@ Each chunk: plan, then build, then the diff is reviewed before each commit, then
 - Add, subtract, multiply, divide, power, percent and square root, using sentinel errors for divide by zero, negative square root, an exponent that is out of range, and overflow
 - Done when: table-driven tests pass and coverage is close to 100%
 
-## 3. Backend HTTP: `internal/httpapi` + `cmd/api`
-- Decide: API format (one `/api/v1/calculate` endpoint or one per operation) and numbers as strings in JSON
-- Routing with Go 1.22+, request size limit, reject unknown fields, JSON error format, mapping errors to 4xx/500, `GET /healthz`, graceful shutdown
+## 3. Backend HTTP: `internal/httpapi` + `cmd/api` (done)
+- Decided: one `POST /api/v1/calculate` with `{op, operands[]}`; numbers as strings both ways; envelope `{"error":{"code","message"}}`; 400 for malformed or invalid input, 422 for arithmetic with no answer (including every out-of-range), 413 over 4 KiB, opaque 500; no Content-Type check; no ADR (the README covers it)
+- Added: `GET /api/v1/operations`, built from `calc`'s operation tables, so the frontend can build its keypad from the server
+- Routing with Go 1.22+, request size limit, reject unknown fields, JSON error format (404 and 405 included), mapping errors to 4xx/500, `GET /healthz`, graceful shutdown
 - Done when: handler tests with `httptest` pass and the README has the API section with curl examples
 
 ## 4. Frontend
