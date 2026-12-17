@@ -42,6 +42,8 @@ make dev-backend   # http://localhost:8080
 
 The port comes from `PORT` (default `8080`). On Ctrl-C or `SIGTERM` the server stops taking new connections and gives in-flight requests up to 10 seconds to finish.
 
+`api healthcheck` (for example `go run ./cmd/api healthcheck`) checks a running server instead of starting one: it requests `/healthz` on `127.0.0.1:$PORT` and exits `0` on a 200 and `1` otherwise. The Docker image uses it as its healthcheck, since the image has no shell or `curl`.
+
 ### Frontend
 
 ```sh
