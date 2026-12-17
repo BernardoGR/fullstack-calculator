@@ -73,7 +73,7 @@ TODO: coverage summary.
 
 The arithmetic lives in a package with no HTTP code, so it can be tested on its own and the API handlers stay thin.
 
-- **Decimals, not floats.** Every number is an arbitrary-precision decimal ([`cockroachdb/apd`](https://github.com/cockroachdb/apd)), so `0.1 + 0.2` is exactly `0.3`. I picked `apd` over `shopspring/decimal` because it has square root and powers built in, takes explicit precision and rounding settings, and reports overflow and invalid operations as flags that the package turns into errors.
+- **Decimals, not floats.** Every number is an arbitrary-precision decimal ([`cockroachdb/apd`](https://github.com/cockroachdb/apd)), so `0.1 + 0.2` is exactly `0.3`. I picked `apd` over `shopspring/decimal` because its precision counts significant digits rather than places after the point, its rounding mode and exponent range are explicit settings, and it reports overflow and invalid operations as flags that the package turns into errors.
 - **Precision and rounding.** Results keep 34 significant digits and round half-to-even ("banker's rounding"), the same settings as IEEE 754 decimal128. A result is rounded only when it can't be exact: `1 ÷ 3` gives `0.3333333333333333333333333333333333`.
 - **Range.** Inputs and results must fit the decimal128 exponent range (up to about 10^6144 in magnitude); anything outside it is an "out of range" error. Inputs are limited to 100 characters.
 - **NaN and Infinity never appear.** Non-finite inputs are rejected, and every operation's status flags are checked so no non-finite result can leak out.
@@ -82,6 +82,8 @@ The arithmetic lives in a package with no HTTP code, so it can be tested on its 
 - **Square root** of a negative number is an error; there are no complex numbers.
 - **Errors** are fixed sentinel values (`ErrDivisionByZero`, `ErrNegativeSqrt`, `ErrOutOfRange`, ...) matched with `errors.Is`, so the HTTP layer can map each one to a status code.
 - **Output format.** Trailing zeros are removed (`1.50` becomes `1.5`), zero has no sign, and scientific notation is used only below `1E-6` or from `1E+34` up.
+
+Why decimals, why `apd` and what the alternatives were: [ADR 0001](docs/adr/0001-decimal-arithmetic.md).
 
 ### Still to be written
 

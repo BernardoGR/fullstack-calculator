@@ -121,7 +121,7 @@ Then the chunk itself:
 - `e8deba8` feat(calc): add basic arithmetic operations
 - `4af0e59` feat(calc): add power, percent and square root
 - `8a1db7c` feat(calc): add Op dispatcher
-- docs: note calc decisions in README and PLAN, add PROMPTS entry (this commit)
+- `df917ca` docs: note calc decisions in README and PLAN, add PROMPTS entry
 
 ## 3. Review process: pre-push review gate
 
@@ -159,4 +159,36 @@ The review prompt is kept word for word in `.claude/agents/code-reviewer.md`, un
 
 **Commits:**
 - `77c28ce` fix(calc): address code review findings for Percent and Format
-- chore: add code-review subagent and pre-push review gate (this commit)
+- `1481bfd` chore: add code-review subagent and pre-push review gate
+
+## 4. Decimal arithmetic ADR
+
+**Goal:** record the core technical choice, decimal arithmetic with `cockroachdb/apd/v3`, as an architecture decision record, and settle where design rationale lives.
+
+**Key prompts (verbatim):**
+
+> Let's document the decimal arithmetic decision as an ADR, since it's the core
+> technical choice of this project.
+>
+> *(…sections, context points and a draft comparison table…)*
+>
+> IMPORTANT: this table is from memory. Before writing, verify every cell
+> against each library's current docs or source (pkg.go.dev or the module
+> cache) and tell me what you corrected. Don't state anything you couldn't
+> verify.
+>
+> *(…)*
+>
+> Plan first, show me the verification results, then write. Show me the diff
+> before committing; one docs commit.
+
+> yes, start with that
+
+**Outcome:**
+- Accepted: the ADR at [docs/adr/0001-decimal-arithmetic.md](docs/adr/0001-decimal-arithmetic.md) and the rule that design rationale lives in at most 2–3 ADRs under `docs/adr/` rather than an `ARCHITECTURE.md`.
+- Changed: checking the table against the sources (Go 1.27.5 `math/big`, `apd/v3` v3.2.3, `shopspring/decimal` v1.6.0) corrected my draft. `shopspring/decimal` has both `Sqrt` and `Pow`, not just `Pow`. Its precision can be set per call, not only through the global `DivisionPrecision`; the real difference is that it counts places after the point and rounds half away from zero. It is still rejected, but for those reasons. Smaller corrections: `big.Float` precision is in bits, `big.Rat` rounds only in `FloatString`, and decimal128's exponent range is -6143 to 6144, not ±6144.
+- Changed: the README gave "square root and powers built in" as the reason for picking `apd` over `shopspring/decimal`. That came from the AI's chunk 2 recommendation and isn't true of the current `shopspring` release, so the README reason was reworded. Entry 2 is left as it was, as a record of what was said then.
+- Confirmed by a probe: apd gives `0^0` as NaN with an invalid-operation flag and `0^-n` as Infinity with no flag, which is why `Pow` handles a zero base itself.
+- Rejected: nothing.
+
+**Commits:** docs: add ADR for decimal arithmetic (this commit)

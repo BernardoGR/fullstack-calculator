@@ -25,7 +25,7 @@ Each chunk: plan, then build, then the diff is reviewed before each commit, then
 
 ## 6. Finishing
 - README: design decisions, request-flow diagram, coverage summary, assumptions
-- Decide then: whether to split design detail into `docs/ARCHITECTURE.md`
+- Resolved: no `docs/ARCHITECTURE.md`. Design rationale lives in ADRs under `docs/adr/`, at most 2–3, one per decision that took real thought (first: [0001, decimal arithmetic](adr/0001-decimal-arithmetic.md))
 - Last end-to-end manual check, PROMPTS.md tidied up, final push
 
 ## Notes
