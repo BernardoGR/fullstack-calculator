@@ -8,7 +8,15 @@ A phone-style calculator: type a number, pick an operation, chain as many as you
 
 ![The calculator on a phone-sized screen: 0.1 + 0.2 before pressing =, and 0.3 after](docs/screenshot.png)
 
-*`0.1 + 0.2` before `=` (left) and the exact `0.3` the API returns (right).*
+*Left: `0.1 + 0.2` typed, before pressing **=**.*\
+*Right: the result from the API, exactly `0.3` (floating-point maths would give `0.30000000000000004`).*
+
+## Key decisions
+
+- **Exact decimal arithmetic:** `cockroachdb/apd` instead of `float64`, and numbers travel as JSON strings so no float touches them on the way. ([ADR 0001](docs/adr/0001-decimal-arithmetic.md), [Arithmetic](#arithmetic-backendinternalcalc))
+- **One endpoint, operation as data:** `POST /api/v1/calculate` takes the operation name instead of a route per operation. ([API](#api-backendinternalhttpapi))
+- **Chaining on the client, no expression parser:** the keypad chains operations like a pocket calculator, and the server does all the arithmetic. ([Frontend](#frontend-frontend))
+- **Errors as data too:** every error, 404 and 405 included, uses one JSON envelope with a stable `code`, and the UI picks its message by that code. ([Errors](#errors))
 
 ## Repository layout
 
@@ -111,7 +119,7 @@ All bodies are JSON. Numbers travel as **strings**, in both directions, so no va
 | --- | --- |
 | `POST /api/v1/calculate` | Evaluate one operation |
 | `GET /api/v1/operations` | List the supported operations and how many operands each takes |
-| `GET /healthz` | Liveness check: `{"status":"ok"}` |
+| `GET /healthz` | Liveness check: `{"status":"ok"}`. Served by the API only (`:8080`), not proxied by nginx. |
 
 ### `POST /api/v1/calculate`
 
@@ -131,7 +139,7 @@ Response: `200 {"result": "<number>"}`, formatted as described under [Arithmetic
 
 ### `GET /api/v1/operations`
 
-Lists the operations above, built from the same tables the calculator uses, so a client can build its keypad from the server instead of hardcoding it:
+Lists the operations above, built from the same tables the calculator uses (the `binaryOps` and `unaryOps` maps in `backend/internal/calc/op.go`), so a client can build its keypad from the server instead of hardcoding it:
 
 ```json
 {"operations": [{"op": "add", "arity": 2}, {"op": "sub", "arity": 2}, ..., {"op": "sqrt", "arity": 1}]}
@@ -219,18 +227,16 @@ Frontend, 105 tests (Vitest with v8 coverage):
 
 ### Assumptions
 
-The choices a reader might not expect, in one place; the sections below give the reasons.
+Other assumptions and limits, beyond the [key decisions](#key-decisions) above; the sections below give the reasons.
 
-- **Chaining, no precedence.** Each operation runs as soon as the next operator is pressed, like a pocket calculator: `5 + 3 × 2 =` is `16`. There is no expression parser. ([Frontend](#frontend-frontend))
-- **One endpoint, operation as data.** The brief asks for "endpoints"; there is one `POST /api/v1/calculate` that takes the operation name, not a route per operation. ([API](#api-backendinternalhttpapi))
-- **Exact decimals, 34 significant digits, round half-even.** Only results that can't be exact (`1 ÷ 3`, `√2`) are rounded, once, to decimal128 precision. ([Arithmetic](#arithmetic-backendinternalcalc))
+- **Precision.** 34 significant digits, round half-even. Only results that can't be exact (`1 ÷ 3`, `√2`) are rounded, once, to decimal128 precision. ([Arithmetic](#arithmetic-backendinternalcalc))
 - **Range.** Inputs and results stay within decimal128's exponent range, about 10^±6144; inputs are at most 100 characters.
-- **Percentage.** The API's `percent(a, b)` is "b percent of a". The `%` key builds the calculator meaning on top: `200 + 10 % =` is `220`, `200 × 10 % =` is `20`.
+- **Percentage.** The `%` key follows the pocket-calculator convention (`200 + 10 % =` is `220`).
 - **Powers** take whole-number exponents from -1000 to 1000; `0^0 = 1`.
 - **No complex numbers:** the square root of a negative number is an error.
-- **Numbers travel as JSON strings**, both ways; operands sent as JSON numbers are rejected.
+- **JSON numbers are rejected** as operands, not converted: operands must be strings.
 - **JSON field names** follow Go's `encoding/json`: case-insensitive, and the last of duplicate keys wins.
-- **The server does all the arithmetic and is the source of truth for validation.** The browser only checks that an operand is a well-formed number.
+- **Validation.** The server is the source of truth; the browser only checks that an operand is a well-formed number.
 - **Stateless and same-origin.** No history, persistence or auth; no CORS, because dev and Docker both serve the app and the API on one origin.
 - **Docker is for running the whole app locally**, not a production deployment: no TLS, registry or orchestration beyond compose.
 
@@ -242,7 +248,7 @@ The arithmetic lives in a package with no HTTP code, so it can be tested on its 
 - **Precision and rounding.** Results keep 34 significant digits and round half-to-even ("banker's rounding"), the same settings as IEEE 754 decimal128. A result is rounded only when it can't be exact: `1 ÷ 3` gives `0.3333333333333333333333333333333333`.
 - **Range.** Inputs and results must fit the decimal128 exponent range (up to about 10^6144 in magnitude); anything outside it is an "out of range" error. Inputs are limited to 100 characters.
 - **NaN and Infinity never appear.** Non-finite inputs are rejected, and every operation's status flags are checked so no non-finite result can leak out.
-- **Percentage.** `percent(a, b) = a × b ÷ 100`, meaning "b percent of a": `percent(200, 10) = 20`. The calculator-key style where `200 + 10%` gives `220` is left to the frontend.
+- **Percentage.** `percent(a, b) = a × b ÷ 100`, meaning "b percent of a": `percent(200, 10) = 20`. The `%` key builds the calculator meaning on top of it; see the Frontend "Percent key" bullet.
 - **Powers.** The exponent must be a whole number from -1000 to 1000 (`2.0` counts). Fractional exponents are rejected because negative bases have no real answer, and the cap bounds the work per request. `0^0 = 1`; zero to a negative power is a division-by-zero error.
 - **Square root** of a negative number is an error; there are no complex numbers.
 - **Errors** are fixed sentinel values (`ErrDivisionByZero`, `ErrNegativeSqrt`, `ErrOutOfRange`, ...) matched with `errors.Is`, so the HTTP layer can map each one to a status code.
@@ -254,10 +260,10 @@ Why decimals, why `apd` and what the alternatives were: [ADR 0001](docs/adr/0001
 
 - **One endpoint, operation as data.** The brief asks for "endpoints for calculator operations". I considered one route per operation (`POST /api/v1/add`, `/div`, ...) and chose a single `POST /api/v1/calculate` that takes the operation name instead:
   - On the server, adding an operation is a change to `calc` alone: no new route, handler or API-client code. The keypad only needs a key for it.
-  - `GET /api/v1/operations` reads the same tables, so the server and the keypad can't disagree about what exists.
+  - `GET /api/v1/operations` reads the same operation tables (`calc/op.go`), so the server and the keypad can't disagree about what exists.
   - Validation, error mapping and the client are one path instead of seven near-copies.
 
-  Trade-off: per-operation routes are more self-describing in logs and docs. If they were needed, they'd be thin aliases over the same `Eval` call.
+  Trade-off: per-operation routes are more self-describing in logs and docs. They can be added on top of this design without replacing it; see [With more time](#with-more-time).
 - **Numbers as strings.** A JSON number is decoded as a binary float by most clients (JavaScript always), which would undo the decimal arithmetic before it starts. Operands sent as JSON numbers are rejected rather than converted.
 - **400 or 422.** 400 means the request itself is wrong (bad JSON, unknown operation, a value that is not a number). 422 means the request is well-formed but the arithmetic has no answer (division by zero, square root of a negative). An operand outside the representable range (`1e9999`) is a 422 too, the same as a result outside it: every `out_of_range` has one status.
 - **Thin handlers.** They decode, validate the shape, and call `calc`; `calc`'s sentinel errors are mapped to status and code in one table. Anything not in that table is a bug and becomes an opaque 500.
@@ -266,51 +272,40 @@ Why decimals, why `apd` and what the alternatives were: [ADR 0001](docs/adr/0001
 
 ### Frontend (`frontend/`)
 
-- **The server does all the arithmetic.** The client only edits the string being typed (digits, one decimal point, the sign) and sends operands as strings. Results are shown exactly as the API returns them, never rounded or reformatted.
-- **Chaining, not expressions.** There is no expression parser and no operator precedence: each operation is sent as soon as the next operator is pressed, and its result becomes the left operand, like a pocket calculator. `5 + 3 × 2 =` is `(5 + 3) × 2 = 16`.
-- **Key behaviour:**
-  - Pressing another operator right after one replaces it: `5 + × 2 =` is `10`.
-  - `=` with nothing typed reuses the shown value: `5 + =` is `10`. Pressing `=` again repeats the last operation: `2 + 3 = =` gives `5`, then `8`. The repeat also applies to a new number typed after `=`: `2 + 3 = 7 =` is `10`.
-  - After `=`, an operator continues from the result; a digit replaces it with a new number.
-  - `√` applies to the value on the display, typed or computed: `9 + 16 √ =` is `13`.
-  - `±` flips the sign of the value on the display; right after an operator it starts a negative number instead: `5 + ± 3 =` is `2`.
-  - `⌫` deletes the last character of a number being typed; it does nothing to a result or right after an operator. `AC` clears everything.
-  - Typed numbers stop at 34 digits, the server's precision.
-- **Percent key.** The API's `percent(a, b)` is "b% of a"; the key builds the calculator meaning on top of it. After `+` or `−` it is a percentage of the left operand: `200 + 10 %` turns `10` into `20` (`percent(200, 10)`), so `=` gives `220`. Otherwise it divides by 100: `200 × 10 %` turns `10` into `0.1` (`percent(1, 10)`), so `=` gives `20`; `50 %` alone is `0.5`.
-- **Keypad from the server.** The layout (symbols, labels, positions) is fixed in the client. `GET /api/v1/operations` decides which operation keys are enabled: an operation the server does not list, or lists with a different arity, has its key disabled, not removed, so the grid never shifts. Until the list arrives, or if it cannot be loaded, every key stays enabled; if the server is down, the next calculation says so.
-- **Errors.** Messages are chosen by the error `code`, never by the API's `message` text (for example `division_by_zero` shows "Can't divide by zero"). The client adds `network` (no response, or a proxy error page instead of the API's JSON) and `timeout` (10 seconds). A failed request changes nothing but the message: after a network error `=` retries, and after `5 ÷ 0 =` you can correct the `0`. The client checks each operand is a well-formed number before sending it; the server still validates everything.
-- **While a request is in flight,** every key except `AC` is ignored, since typing ahead against a result you have not seen is ambiguous. A spinner appears only after 200 ms, so fast responses do not flicker. `AC` cancels the request, and a late response is ignored.
-- **Long numbers** (up to 34 digits, or scientific notation such as `1.23E+42`) get a smaller font as they grow and wrap onto a second line instead of overflowing.
-- **Accessibility.** Every key is a `<button>` with a spoken name ("divided by", "square root", "change sign"). Results and the pending operation are announced through a polite live region; errors use `role="alert"`. Focus rings are visible.
-- **Structure.** `api/client.ts` is the only module that calls `fetch`. `calculator/state.ts` is a pure reducer: an action that needs a result puts a request into the state, and `useCalculator` sends it and feeds the answer back, matched by id. The reducer is tested with plain action sequences; the UI tests mock the client module and go through roles and labels.
-- **Same origin in dev.** The Vite dev server proxies `/api` to the backend, so the browser sees one origin and no CORS is configured.
+- **The client never computes.** It only edits the number being typed and shows results exactly as the API returns them; long ones shrink and wrap instead of overflowing.
+- **Pocket-calculator keys.** Chaining without precedence (`5 + 3 × 2 =` is `16`), a second operator replaces the first, `=` repeats the last operation, and `√` and `%` act on the value on the display. The full rules are a table of key sequences in `calculator/state.test.ts`, e.g. `['2 + 3 = = =', '11']`.
+- **Percent key.** `b` is the number on the display; `a` is the left operand after `+` or `−`, otherwise `1`: `200 + 10 % =` is `220`, and `50 %` alone is `0.5`.
+- **Keypad from the server.** The layout is fixed in the client; `GET /api/v1/operations` decides which keys are enabled. A key is disabled, never removed, so the grid doesn't shift; if the list can't load, every key stays enabled.
+- **Errors by code.** Messages are chosen by the API's error `code`, not its text, plus client-side `network` and `timeout`. A failed request changes only the message, so `=` retries.
+- **In-flight requests.** Every key but `AC` is ignored until the answer arrives; `AC` cancels it. A spinner appears only after 200 ms, so fast answers don't flicker.
+- **Accessibility.** Real buttons with spoken names ("divided by", "square root"), a polite live region for results, `role="alert"` for errors, visible focus.
+- **Structure.** `api/client.ts` is the only module that calls `fetch`; `calculator/state.ts` is a pure reducer tested with key sequences; UI tests mock the client and go through roles and labels.
 
 ### Containers (`backend/Dockerfile`, `frontend/Dockerfile`, `compose.yaml`)
 
-- **Multi-stage builds, small final images.** The API is a static binary (`CGO_ENABLED=0`, `-trimpath`) on `gcr.io/distroless/static-debian13:nonroot`: no shell, no package manager, about 9 MB in all. The frontend is built with Node, and only `dist/` is copied into `nginxinc/nginx-unprivileged` (alpine-slim, about 19 MB). Neither final image holds source code, `node_modules` or a compiler.
-- **Non-root and read-only.** Both images run as unprivileged users (distroless `nonroot`, and nginx as uid 101 on port 8080). Compose also makes each root filesystem read-only (nginx gets a tmpfs `/tmp`), drops all Linux capabilities and sets `no-new-privileges`.
-- **Reproducible builds.** The builder images use the exact Go and Node versions in `.tool-versions`, and `make lint` fails if a Dockerfile drifts from them. Dependencies come from `go.sum` and `package-lock.json` (`npm ci`), and `GOTOOLCHAIN=local` stops Go from fetching a different toolchain. Base images are pinned by tag, not digest. Digests would make builds byte-for-byte repeatable, but they also freeze OS security patches unless a bot such as Renovate bumps them; that's the next step once there is CI.
-- **Cached layers.** Each Dockerfile copies the dependency manifests and installs from them before copying the source, so a code change reuses the installed dependencies. Build stages run on the host's platform (Go cross-compiles), so building for another architecture needs no emulation.
-- **No tests in the image build.** Tests and lint belong in `make test lint` and, later, in CI. Running them in every image build would only slow it down. The frontend build still type-checks (`tsc -b`).
-- **Healthchecks.** Distroless has no shell or `curl`, so the API binary checks itself (`api healthcheck`). Checks run every 5 seconds, and every second during startup on Docker Engine 25 or later.
-- **nginx mirrors the dev proxy.** `/api` is proxied by prefix with the path unchanged, like the Vite proxy. Any other path that isn't a file gets `index.html`, like Vite's SPA fallback. nginx re-resolves the `api` name through Docker's DNS, so a restarted API container is picked up without restarting nginx. A stopped API fails within 2 seconds (`proxy_connect_timeout`) with a 504, which the UI shows as "Can't reach the server", instead of hanging past the client's 10-second timeout. nginx keeps its default 1 MB body cap as a backstop. The API's 4 KiB limit is far below it, so an oversized request gets the API's JSON 413; only a body over 1 MB gets nginx's own HTML 413.
-- **Caching, compression and security headers.** Content-hashed files under `/assets/` are cached for a year, `index.html` is revalidated on every load, and text responses are gzipped (with `Vary: Accept-Encoding`, so shared caches keep the two versions apart). Every response carries `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` and a strict Content-Security-Policy (`default-src 'self'`, no framing). The page loads nothing from other origins and has no inline scripts, so the policy needs no exceptions.
+- **Small, locked-down images.** Multi-stage builds: the API is a static binary on distroless (~9 MB), the frontend is `dist/` on unprivileged nginx (~19 MB); no source, `node_modules` or compiler in either. Both run as non-root with a read-only filesystem, no Linux capabilities and `no-new-privileges`.
+- **Reproducible.** Builder images use the versions in `.tool-versions` (`make lint` checks they match), dependencies come from the lockfiles, and dependency layers are cached apart from the source.
+- **nginx mirrors the dev proxy.** `/api` is proxied unchanged and other paths fall back to `index.html`, as with Vite. A stopped API fails fast with a 504, which the UI shows as "Can't reach the server".
+- **Production-style headers.** Hashed assets are cached for a year, `index.html` is revalidated, text is gzipped, and every response carries `nosniff`, `Referrer-Policy` and a strict CSP.
 
-## Time spent
-
-The brief suggests about 2–4 hours.
-
-| Part | Time |
-| --- | --- |
-| 1. Repository scaffold | _h_ |
-| 2. Arithmetic (`internal/calc`) and its decimal ADR | _h_ |
-| Review process (code-review subagent and push gate) | _h_ |
-| 3. HTTP API | _h_ |
-| 4. Frontend | _h_ |
-| 5. Docker | _h_ |
-| 6. Finishing (README, consistency pass, final checks) | _h_ |
-| **Total** | _h_ |
+Details such as timeouts, body limits and healthchecks are in the Dockerfiles and `frontend/nginx/`, with comments.
 
 ## AI usage
 
-Prompts and how AI output was used are recorded in [PROMPTS.md](PROMPTS.md).
+Claude Code wrote the implementation; I set the design, scope and decisions. Each part went through the same loop:
+
+1. **Plan first.** The agent proposed a plan; I corrected it and settled the open questions before any code was written.
+2. **Build** in self-contained commits, each with its tests.
+3. **Review before push.** A separate code-review agent ([`.claude/agents/code-reviewer.md`](.claude/agents/code-reviewer.md)) reviewed all unpushed commits. Its findings were fixed in follow-up commits (`77c28ce`, `322d951`, `b4ae7a2`), and a hook stops the agent from pushing code the reviewer hasn't passed.
+4. **Manual check** of the app in the browser.
+
+My prompts, and what I accepted, changed or rejected from the AI's output, are in [PROMPTS.md](PROMPTS.md).
+
+## Time spent
+
+About six hours over two sessions. I kept the scope to what was asked and spent the extra on numeric correctness (`calc` and its [ADR](docs/adr/0001-decimal-arithmetic.md)) and on verification (see [AI usage](#ai-usage)).
+
+## With more time
+
+- **Per-operation routes.** `POST /api/v1/operations/{op}` as an extension of the [single endpoint](#api-backendinternalhttpapi): one handler using Go 1.22's `{op}` wildcard and the same `Eval` path, under the collection `GET /api/v1/operations` already lists. Gain: each operation gets its own path in logs, metrics and docs; cost: a second way to make the same request.
+- **History.** I'd start on the client: keep past calculations in `localStorage`, so the history survives a reload and the API stays stateless. Server-side history would follow a user across devices, but it needs storage and some notion of identity, which makes it a separate service concern. Either way, `calc` and `/calculate` stay stateless: history records results, it doesn't take part in computing them.
